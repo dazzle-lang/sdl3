@@ -1,0 +1,24 @@
+// error[DZ0420]
+// Inside `with` the source is the state's, which a second `with` could change under it.
+struct State {
+    pub(module) list: List<i32>
+}
+
+fn fill(_s: &mut State, _out: &mut []f32) {}
+
+#[main_thread]
+fn run() !-> void {
+    let mut source = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, State{ list: List<i32>() }, fill) or return
+    source.with(fn(a) {
+        for &n in a.list {
+            source.with(fn(b) { b.list.clear() })
+            println!("{}", n)
+        }
+    })
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

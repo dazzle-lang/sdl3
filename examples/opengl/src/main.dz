@@ -1,0 +1,125 @@
+// A turning triangle drawn with OpenGL 3.3: a window and a context from SDL, OpenGL's
+// functions from glad, which `sdl::gl_load` gives SDL's loader. Its corners are in the shader,
+// so nothing is `unsafe`. Escape, or closing the window, quits; `--frames 60` quits by itself.
+
+const VERTEX: &cstr = `
+    #version 330 core
+    uniform float u_turn;
+    out vec3 v_color;
+    void main() {
+        float a = u_turn + float(gl_VertexID) * 2.0943951;
+        gl_Position = vec4(0.7 * sin(a), 0.7 * cos(a), 0.0, 1.0);
+        v_color = vec3(gl_VertexID == 0, gl_VertexID == 1, gl_VertexID == 2);
+    }
+`
+
+const FRAGMENT: &cstr = `
+    #version 330 core
+    in vec3 v_color;
+    out vec4 o_color;
+    void main() {
+        o_color = vec4(v_color, 1.0);
+    }
+`
+
+#[main_thread]
+fn compile(kind: u32, source: &cstr) !-> u32 {
+    let shader = gl::glCreateShader(kind)
+    let parts: [1]&cstr = [source]
+    gl::glShaderSource(shader, 1, parts.ptr, null)
+    gl::glCompileShader(shader)
+    let mut ok: i32 = 0
+    gl::glGetShaderiv(shader, gl::GL_COMPILE_STATUS, &mut ok)
+    if ok == 0 {
+        return error("a shader did not compile")
+    }
+    return shader
+}
+
+#[main_thread]
+fn program() !-> u32 {
+    let p = gl::glCreateProgram()
+    gl::glAttachShader(p, compile(gl::GL_VERTEX_SHADER, VERTEX) or return)
+    gl::glAttachShader(p, compile(gl::GL_FRAGMENT_SHADER, FRAGMENT) or return)
+    gl::glLinkProgram(p)
+    let mut ok: i32 = 0
+    gl::glGetProgramiv(p, gl::GL_LINK_STATUS, &mut ok)
+    if ok == 0 {
+        return error("the shaders did not link")
+    }
+    return p
+}
+
+#[main_thread]
+fn run() !-> void {
+    sdl::init(.{ .VIDEO }) or return
+    // Core 3.3, as macOS insists; asked for before the window is made.
+    sdl::gl_set_attribute(.CONTEXT_MAJOR_VERSION, 3) or return
+    sdl::gl_set_attribute(.CONTEXT_MINOR_VERSION, 3) or return
+    sdl::gl_set_attribute(.CONTEXT_PROFILE_MASK, sdl::GlProfile::CORE as i32) or return
+    sdl::gl_set_attribute(.CONTEXT_FLAGS, sdl::GlContextFlag::FORWARD_COMPATIBLE as i32) or return
+    let window = sdl::Window::create("Dazzle + SDL 3 + OpenGL", 960, 540, .{ .OPENGL, .RESIZABLE, .HIGH_PIXEL_DENSITY }) or return
+    let context = window.gl_create_context() or return
+    context.make_current(&window) or return
+    sdl::gl_load(gl::gladLoadGL) or return
+    // A driver without it draws all the same.
+    sdl::gl_set_swap_interval(1) or {
+        ignore
+    }
+
+    let shaders = program() or return
+    let turn = gl::glGetUniformLocation(shaders, "u_turn")
+    // Core OpenGL draws nothing without a vertex array, though this one has no buffers.
+    let mut vertices: u32 = 0
+    gl::glGenVertexArrays(1, &mut vertices)
+    gl::glBindVertexArray(vertices)
+    gl::glUseProgram(shaders)
+
+    let mut left = frames_asked()
+    let mut running = true
+    while running && left != 0 {
+        loop {
+            let e = sdl::poll_event() or break
+            switch e {
+                case QuitEvent {
+                    running = false
+                }
+                case KeyboardEvent(k) {
+                    if k.down && k.key == sdl::Keycode::ESCAPE {
+                        running = false
+                    }
+                }
+                default {}
+            }
+        }
+        let (w, h) = window.size_in_pixels()
+        gl::glViewport(0, 0, w, h)
+        gl::glClearColor(0.1, 0.1, 0.14, 1)
+        gl::glClear(gl::GL_COLOR_BUFFER_BIT)
+        gl::glUniform1f(turn, (sdl::get_ticks() % 6283) as f32 / 1000)
+        gl::glDrawArrays(gl::GL_TRIANGLES, 0, 3)
+        window.gl_swap() or return
+        if left > 0 {
+            left -= 1
+        }
+    }
+}
+
+/// How many frames `--frames` says to draw, -1 for no end.
+fn frames_asked() -> i32 {
+    let args = Process::args()
+    for i in 1..args.len() {
+        if args[i - 1].as_str() == "--frames" {
+            return (args[i].as_str().parse_i64() or -1) as i32
+        }
+    }
+    return -1
+}
+
+fn main() {
+    // What `run` made is gone when SDL quits, and an error here has its text.
+    run() or { e ->
+        panic!("{}", e.message)
+    }
+    sdl::quit()
+}

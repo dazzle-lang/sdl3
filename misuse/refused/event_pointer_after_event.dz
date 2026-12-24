@@ -1,0 +1,9 @@
+// error[DZ0413]
+fn main() {
+    let mut last: ^void = null
+    loop {
+        let e = sdl::poll_raw_event() or break
+        last = e.native()
+    }
+    println!("{}", last == null)
+}

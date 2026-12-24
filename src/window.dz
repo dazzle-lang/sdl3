@@ -51,6 +51,7 @@ struct WindowHandle {
 
     /// Whether this is `w`, or a child of it, or a child's child.
     pub(module) fn is_within(&self, w: ^mut native::SDL_Window) -> bool {
+        // Two addresses compared, and nothing read.
         let same = unsafe {
             m as ^mut native::SDL_Window == w
         }
@@ -629,7 +630,8 @@ pub struct Window {
         if !native::SDL_SetWindowParent(w, p) {
             return error("SDL_SetWindowParent: {}", get_error())
         }
-        if let &mut h = m_handle.clone() {
+        let mut mine = m_handle.clone()
+        if let &mut h = mine {
             h.parent = keep
         }
     }
@@ -1307,7 +1309,7 @@ pub fn gl_extension_supported(extension: &cstr) -> bool {
 /// The library's `SDL_GL_GetProcAddress`: `void (*)() SDL_GL_GetProcAddress(const char *proc)`.
 /// Null if the driver has none of that name; some drivers give one for any name. What it
 /// takes and returns only the program knows, so to call it it is cast, which is `unsafe`; a
-/// loader such as glad does so for all of OpenGL (`gl_loader`).
+/// loader such as glad does so for all of OpenGL (`gl_load`).
 #[main_thread]
 pub fn gl_get_proc_address(name: &cstr) -> ^void in name {
     // Read as a plain address, which nothing here calls.
@@ -1316,10 +1318,22 @@ pub fn gl_get_proc_address(name: &cstr) -> ^void in name {
     }
 }
 
-/// SDL's `SDL_GL_GetProcAddress` itself, for a loader that takes a function to ask for each
-/// of OpenGL's by name: `gl::gladLoadGL(sdl::gl_loader())`, with a context current.
-pub fn gl_loader() -> #[main_thread] fn(^cstr) -> (fn())? {
-    return native::SDL_GL_GetProcAddress
+/// Runs a loader generated for OpenGL, such as glad's, which asks SDL for each function by its
+/// name: `sdl::gl_load(gl::gladLoadGL)`, once a context is made. The version the loader says
+/// it found, as it numbers them. An error with no context current, or if the loader gives 0.
+///
+/// The functions are the current context's: on Windows another's may be others, so a program
+/// with several runs it for each.
+#[main_thread]
+pub fn gl_load(loader: #[main_thread] fn((#[main_thread] fn(^cstr) -> (fn())?)?) -> i32) !-> i32 {
+    if native::SDL_GL_GetCurrentContext() == null {
+        return error("gl_load: no OpenGL context is current")
+    }
+    let version = loader(native::SDL_GL_GetProcAddress)
+    if version == 0 {
+        return error("gl_load: the driver has not the OpenGL the loader is for")
+    }
+    return version
 }
 
 /// Set the swap interval for the current OpenGL context.

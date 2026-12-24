@@ -1,0 +1,24 @@
+[module]
+name    = "opengl"
+sources = ["src/**/*.dz"]
+
+# A triangle drawn with OpenGL 3.3 in a window of the binding's; CI builds it.
+[dependencies]
+std = { open = true }
+sdl = { path = "../.." }
+gl  = { cpp = "glad" }
+
+# OpenGL's functions are asked of the driver as the program runs. glad is the loader generated
+# for that, one header kept in vendor/glad, for OpenGL 3.3 core with no extensions. glad 2.0.8
+# wrote it, and writes the same again:
+#   glad --reproducible --api "gl:core=3.3" --extensions "" --out-path vendor/glad c --header-only
+[cpp.libs.glad]
+root         = "vendor/glad"
+header       = "include/glad/gl.h"
+include_dirs = ["include"]
+defines      = ["GLAD_GL_IMPLEMENTATION"]
+import       = ["glad/gl.h"]
+# OpenGL keeps only a `void*` it is given, and only `unsafe` makes one (spec §15.2).
+keeps        = []
+# `gladLoadGL` calls the loader it is given before it returns, on the thread that called it.
+same_thread  = ["gladLoadGL"]

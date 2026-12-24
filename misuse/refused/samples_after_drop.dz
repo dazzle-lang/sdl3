@@ -1,0 +1,16 @@
+// error[DZ0413]
+// A slice of a WAV's samples ends with the WAV.
+#[main_thread]
+fn run() !-> void {
+    let data = {
+        let wav = sdl::Wav::load("a.wav") or return
+        &wav.data[..]
+    }
+    println!("{}", data.len)
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

@@ -1,0 +1,16 @@
+// error[DZ0401]
+// A window given away is gone from here, whoever drops it.
+fn end(_w: sdl::Window) {}
+
+#[main_thread]
+fn run() !-> void {
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    end(w)
+    w.set_title("still here?")
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

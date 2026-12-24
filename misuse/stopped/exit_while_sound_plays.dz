@@ -1,0 +1,26 @@
+// ends well
+// `exit` drops no local, so the source's stream is still SDL's when statics are.
+struct State {
+    pub(module) seen: List<i32>
+}
+
+fn fill(s: &mut State, out: &mut []f32) kills s.seen@items {
+    s.seen.push(out.len as i32)
+}
+
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_AUDIO_DRIVER, "dummy")
+    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
+    let s = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, State{ seen: List<i32>() }, fill) or return
+    s.stream().resume() or return
+    sdl::delay(100)
+    Process::exit(0)
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

@@ -1,0 +1,9 @@
+// error[DZ0592]
+// What calls SDL says so, and is then refused on any other thread.
+fn beep_later() {
+    sdl::pump_events()
+}
+
+fn main() {
+    beep_later()
+}

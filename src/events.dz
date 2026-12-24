@@ -528,6 +528,7 @@ pub struct RawEvent {
 impl Drop for RawEvent {
     #[main_thread]
     fn drop(&mut self) {
+        // `raw_event`'s copies, this event's own.
         native::SDL_free(unsafe {
             m_text as ^mut void
         })
@@ -722,478 +723,397 @@ fn some_index(i: i32) -> usize? {
 
 /// The binding's event for SDL's, with `list` the texts of one that has a list.
 fn event_from_c(e: &native::SDL_Event, list: &List<String>) -> Event {
-    let ts = e.common.timestamp
-    if let id = WindowEventId::from_value(e.type as i64) {
-        let m = unsafe {
-            e.window
+    // Each reads the one member of SDL's union that its `type` says SDL wrote.
+    unsafe {
+        let ts = e.common.timestamp
+        if let id = WindowEventId::from_value(e.type as i64) {
+            let m = e.window
+            return .WindowEvent{ timestamp: ts, window_id: m.windowID, event: id, data1: m.data1, data2: m.data2 }
         }
-        return .WindowEvent{ timestamp: ts, window_id: m.windowID, event: id, data1: m.data1, data2: m.data2 }
-    }
-    if let id = DisplayEventId::from_value(e.type as i64) {
-        let m = unsafe {
-            e.display
+        if let id = DisplayEventId::from_value(e.type as i64) {
+            let m = e.display
+            return .DisplayEvent{ timestamp: ts, display: m.displayID, event: id, data1: m.data1, data2: m.data2 }
         }
-        return .DisplayEvent{ timestamp: ts, display: m.displayID, event: id, data1: m.data1, data2: m.data2 }
-    }
-    let other = Event::OtherEvent{ timestamp: ts, event_type: e.type }
-    let t = EventType::from_value(e.type as i64) or return other
-    switch t {
-        case QUIT {
-            return .QuitEvent{ timestamp: ts }
-        }
-        case TERMINATING {
-            return .AppEvent{ timestamp: ts, kind: .TERMINATING }
-        }
-        case LOW_MEMORY {
-            return .AppEvent{ timestamp: ts, kind: .LOW_MEMORY }
-        }
-        case WILL_ENTER_BACKGROUND {
-            return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_BACKGROUND }
-        }
-        case DID_ENTER_BACKGROUND {
-            return .AppEvent{ timestamp: ts, kind: .DID_ENTER_BACKGROUND }
-        }
-        case WILL_ENTER_FOREGROUND {
-            return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_FOREGROUND }
-        }
-        case DID_ENTER_FOREGROUND {
-            return .AppEvent{ timestamp: ts, kind: .DID_ENTER_FOREGROUND }
-        }
-        case LOCALE_CHANGED {
-            return .LocaleChangedEvent{ timestamp: ts }
-        }
-        case SYSTEM_THEME_CHANGED {
-            return .SystemThemeChangedEvent{ timestamp: ts }
-        }
-        case KEYMAP_CHANGED {
-            return .KeymapChangedEvent{ timestamp: ts }
-        }
-        case SCREEN_KEYBOARD_SHOWN {
-            return .ScreenKeyboardEvent{ timestamp: ts, shown: true }
-        }
-        case SCREEN_KEYBOARD_HIDDEN {
-            return .ScreenKeyboardEvent{ timestamp: ts, shown: false }
-        }
-        case KEYBOARD_ADDED, KEYBOARD_REMOVED {
-            let m = unsafe {
-                e.kdevice
+        let other = Event::OtherEvent{ timestamp: ts, event_type: e.type }
+        let t = EventType::from_value(e.type as i64) or return other
+        switch t {
+            case QUIT {
+                return .QuitEvent{ timestamp: ts }
             }
-            return .KeyboardDeviceEvent{ timestamp: ts, which: m.which, added: t == .KEYBOARD_ADDED }
-        }
-        case MOUSE_ADDED, MOUSE_REMOVED {
-            let m = unsafe {
-                e.mdevice
+            case TERMINATING {
+                return .AppEvent{ timestamp: ts, kind: .TERMINATING }
             }
-            return .MouseDeviceEvent{ timestamp: ts, which: m.which, added: t == .MOUSE_ADDED }
-        }
-        case JOYSTICK_ADDED, JOYSTICK_REMOVED {
-            let m = unsafe {
-                e.jdevice
+            case LOW_MEMORY {
+                return .AppEvent{ timestamp: ts, kind: .LOW_MEMORY }
             }
-            return .JoyDeviceEvent{ timestamp: ts, which: m.which, added: t == .JOYSTICK_ADDED }
-        }
-        case KEY_DOWN, KEY_UP {
-            let m = unsafe {
-                e.key
+            case WILL_ENTER_BACKGROUND {
+                return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_BACKGROUND }
             }
-            return .KeyboardEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                which: m.which,
-                down: m.down,
-                repeat: m.repeat,
-                scancode: Scancode::from_value(m.scancode as i64) or .UNKNOWN,
-                key: Keycode{ value: m.key },
-                mods: m.mod as KeyMod,
-                raw: m.raw,
+            case DID_ENTER_BACKGROUND {
+                return .AppEvent{ timestamp: ts, kind: .DID_ENTER_BACKGROUND }
             }
-        }
-        case TEXT_EDITING {
-            let m = unsafe {
-                e.edit
+            case WILL_ENTER_FOREGROUND {
+                return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_FOREGROUND }
             }
-            return .TextEditingEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text), start: m.start, length: m.length }
-        }
-        case TEXT_EDITING_CANDIDATES {
-            let m = unsafe {
-                e.edit_candidates
+            case DID_ENTER_FOREGROUND {
+                return .AppEvent{ timestamp: ts, kind: .DID_ENTER_FOREGROUND }
             }
-            return .TextEditingCandidatesEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                candidates: list.clone(),
-                selected: some_index(m.selected_candidate),
-                horizontal: m.horizontal,
+            case LOCALE_CHANGED {
+                return .LocaleChangedEvent{ timestamp: ts }
             }
-        }
-        case TEXT_INPUT {
-            let m = unsafe {
-                e.text
+            case SYSTEM_THEME_CHANGED {
+                return .SystemThemeChangedEvent{ timestamp: ts }
             }
-            return .TextInputEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text) }
-        }
-        case MOUSE_MOTION {
-            let m = unsafe {
-                e.motion
+            case KEYMAP_CHANGED {
+                return .KeymapChangedEvent{ timestamp: ts }
             }
-            return .MouseMotionEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                which: m.which,
-                state: m.state as MouseButtons,
-                x: m.x,
-                y: m.y,
-                xrel: m.xrel,
-                yrel: m.yrel,
+            case SCREEN_KEYBOARD_SHOWN {
+                return .ScreenKeyboardEvent{ timestamp: ts, shown: true }
             }
-        }
-        case MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP {
-            let m = unsafe {
-                e.button
+            case SCREEN_KEYBOARD_HIDDEN {
+                return .ScreenKeyboardEvent{ timestamp: ts, shown: false }
             }
-            return .MouseButtonEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                which: m.which,
-                button: MouseButton::from_value(m.button as i64),
-                number: m.button,
-                down: m.down,
-                clicks: m.clicks,
-                x: m.x,
-                y: m.y,
+            case KEYBOARD_ADDED, KEYBOARD_REMOVED {
+                let m = e.kdevice
+                return .KeyboardDeviceEvent{ timestamp: ts, which: m.which, added: t == .KEYBOARD_ADDED }
             }
-        }
-        case MOUSE_WHEEL {
-            let m = unsafe {
-                e.wheel
+            case MOUSE_ADDED, MOUSE_REMOVED {
+                let m = e.mdevice
+                return .MouseDeviceEvent{ timestamp: ts, which: m.which, added: t == .MOUSE_ADDED }
             }
-            return .MouseWheelEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                which: m.which,
-                x: m.x,
-                y: m.y,
-                direction: MouseWheelDirection::from_value(m.direction as i64) or .NORMAL,
-                mouse_x: m.mouse_x,
-                mouse_y: m.mouse_y,
-                integer_x: m.integer_x,
-                integer_y: m.integer_y,
+            case JOYSTICK_ADDED, JOYSTICK_REMOVED {
+                let m = e.jdevice
+                return .JoyDeviceEvent{ timestamp: ts, which: m.which, added: t == .JOYSTICK_ADDED }
             }
-        }
-        case JOYSTICK_AXIS_MOTION {
-            let m = unsafe {
-                e.jaxis
+            case KEY_DOWN, KEY_UP {
+                let m = e.key
+                return .KeyboardEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    down: m.down,
+                    repeat: m.repeat,
+                    scancode: Scancode::from_value(m.scancode as i64) or .UNKNOWN,
+                    key: Keycode{ value: m.key },
+                    mods: m.mod as KeyMod,
+                    raw: m.raw,
+                }
             }
-            return .JoyAxisEvent{ timestamp: ts, which: m.which, axis: m.axis, value: m.value }
-        }
-        case JOYSTICK_BALL_MOTION {
-            let m = unsafe {
-                e.jball
+            case TEXT_EDITING {
+                let m = e.edit
+                return .TextEditingEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text), start: m.start, length: m.length }
             }
-            return .JoyBallEvent{ timestamp: ts, which: m.which, ball: m.ball, xrel: m.xrel, yrel: m.yrel }
-        }
-        case JOYSTICK_HAT_MOTION {
-            let m = unsafe {
-                e.jhat
+            case TEXT_EDITING_CANDIDATES {
+                let m = e.edit_candidates
+                return .TextEditingCandidatesEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    candidates: list.clone(),
+                    selected: some_index(m.selected_candidate),
+                    horizontal: m.horizontal,
+                }
             }
-            return .JoyHatEvent{ timestamp: ts, which: m.which, hat: m.hat, value: m.value as Hat }
-        }
-        case JOYSTICK_BUTTON_DOWN, JOYSTICK_BUTTON_UP {
-            let m = unsafe {
-                e.jbutton
+            case TEXT_INPUT {
+                let m = e.text
+                return .TextInputEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text) }
             }
-            return .JoyButtonEvent{ timestamp: ts, which: m.which, button: m.button, down: m.down }
-        }
-        case JOYSTICK_BATTERY_UPDATED {
-            let m = unsafe {
-                e.jbattery
+            case MOUSE_MOTION {
+                let m = e.motion
+                return .MouseMotionEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    state: m.state as MouseButtons,
+                    x: m.x,
+                    y: m.y,
+                    xrel: m.xrel,
+                    yrel: m.yrel,
+                }
             }
-            return .JoyBatteryEvent{
-                timestamp: ts,
-                which: m.which,
-                state: PowerState::from_value(m.state as i64) or .UNKNOWN,
-                percent: m.percent,
+            case MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP {
+                let m = e.button
+                return .MouseButtonEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    button: MouseButton::from_value(m.button as i64),
+                    number: m.button,
+                    down: m.down,
+                    clicks: m.clicks,
+                    x: m.x,
+                    y: m.y,
+                }
             }
-        }
-        case GAMEPAD_AXIS_MOTION {
-            let m = unsafe {
-                e.gaxis
+            case MOUSE_WHEEL {
+                let m = e.wheel
+                return .MouseWheelEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    x: m.x,
+                    y: m.y,
+                    direction: MouseWheelDirection::from_value(m.direction as i64) or .NORMAL,
+                    mouse_x: m.mouse_x,
+                    mouse_y: m.mouse_y,
+                    integer_x: m.integer_x,
+                    integer_y: m.integer_y,
+                }
             }
-            return .GamepadAxisEvent{
-                timestamp: ts,
-                which: m.which,
-                axis: GamepadAxis::from_value(m.axis as i64) or .INVALID,
-                value: m.value,
+            case JOYSTICK_AXIS_MOTION {
+                let m = e.jaxis
+                return .JoyAxisEvent{ timestamp: ts, which: m.which, axis: m.axis, value: m.value }
             }
-        }
-        case GAMEPAD_BUTTON_DOWN, GAMEPAD_BUTTON_UP {
-            let m = unsafe {
-                e.gbutton
+            case JOYSTICK_BALL_MOTION {
+                let m = e.jball
+                return .JoyBallEvent{ timestamp: ts, which: m.which, ball: m.ball, xrel: m.xrel, yrel: m.yrel }
             }
-            return .GamepadButtonEvent{
-                timestamp: ts,
-                which: m.which,
-                button: GamepadButton::from_value(m.button as i64) or .INVALID,
-                down: m.down,
+            case JOYSTICK_HAT_MOTION {
+                let m = e.jhat
+                return .JoyHatEvent{ timestamp: ts, which: m.which, hat: m.hat, value: m.value as Hat }
             }
-        }
-        case GAMEPAD_ADDED {
-            let m = unsafe {
-                e.gdevice
+            case JOYSTICK_BUTTON_DOWN, JOYSTICK_BUTTON_UP {
+                let m = e.jbutton
+                return .JoyButtonEvent{ timestamp: ts, which: m.which, button: m.button, down: m.down }
             }
-            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED }
-        }
-        case GAMEPAD_REMOVED {
-            let m = unsafe {
-                e.gdevice
+            case JOYSTICK_BATTERY_UPDATED {
+                let m = e.jbattery
+                return .JoyBatteryEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    state: PowerState::from_value(m.state as i64) or .UNKNOWN,
+                    percent: m.percent,
+                }
             }
-            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED }
-        }
-        case GAMEPAD_REMAPPED {
-            let m = unsafe {
-                e.gdevice
+            case GAMEPAD_AXIS_MOTION {
+                let m = e.gaxis
+                return .GamepadAxisEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    axis: GamepadAxis::from_value(m.axis as i64) or .INVALID,
+                    value: m.value,
+                }
             }
-            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMAPPED }
-        }
-        case GAMEPAD_TOUCHPAD_DOWN {
-            let m = unsafe {
-                e.gtouchpad
+            case GAMEPAD_BUTTON_DOWN, GAMEPAD_BUTTON_UP {
+                let m = e.gbutton
+                return .GamepadButtonEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    button: GamepadButton::from_value(m.button as i64) or .INVALID,
+                    down: m.down,
+                }
             }
-            return .GamepadTouchpadEvent{
-                timestamp: ts,
-                which: m.which,
-                kind: .DOWN,
-                touchpad: m.touchpad,
-                finger: m.finger,
-                x: m.x,
-                y: m.y,
-                pressure: m.pressure,
+            case GAMEPAD_ADDED {
+                let m = e.gdevice
+                return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED }
             }
-        }
-        case GAMEPAD_TOUCHPAD_MOTION {
-            let m = unsafe {
-                e.gtouchpad
+            case GAMEPAD_REMOVED {
+                let m = e.gdevice
+                return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED }
             }
-            return .GamepadTouchpadEvent{
-                timestamp: ts,
-                which: m.which,
-                kind: .MOTION,
-                touchpad: m.touchpad,
-                finger: m.finger,
-                x: m.x,
-                y: m.y,
-                pressure: m.pressure,
+            case GAMEPAD_REMAPPED {
+                let m = e.gdevice
+                return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMAPPED }
             }
-        }
-        case GAMEPAD_TOUCHPAD_UP {
-            let m = unsafe {
-                e.gtouchpad
+            case GAMEPAD_TOUCHPAD_DOWN {
+                let m = e.gtouchpad
+                return .GamepadTouchpadEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    kind: .DOWN,
+                    touchpad: m.touchpad,
+                    finger: m.finger,
+                    x: m.x,
+                    y: m.y,
+                    pressure: m.pressure,
+                }
             }
-            return .GamepadTouchpadEvent{
-                timestamp: ts,
-                which: m.which,
-                kind: .UP,
-                touchpad: m.touchpad,
-                finger: m.finger,
-                x: m.x,
-                y: m.y,
-                pressure: m.pressure,
+            case GAMEPAD_TOUCHPAD_MOTION {
+                let m = e.gtouchpad
+                return .GamepadTouchpadEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    kind: .MOTION,
+                    touchpad: m.touchpad,
+                    finger: m.finger,
+                    x: m.x,
+                    y: m.y,
+                    pressure: m.pressure,
+                }
             }
-        }
-        case GAMEPAD_SENSOR_UPDATE {
-            let m = unsafe {
-                e.gsensor
+            case GAMEPAD_TOUCHPAD_UP {
+                let m = e.gtouchpad
+                return .GamepadTouchpadEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    kind: .UP,
+                    touchpad: m.touchpad,
+                    finger: m.finger,
+                    x: m.x,
+                    y: m.y,
+                    pressure: m.pressure,
+                }
             }
-            return .GamepadSensorEvent{
-                timestamp: ts,
-                which: m.which,
-                sensor: SensorType::from_value(m.sensor as i64) or .INVALID,
-                data: Vec3{ x: m.data[0], y: m.data[1], z: m.data[2] },
-                sensor_timestamp: m.sensor_timestamp,
+            case GAMEPAD_SENSOR_UPDATE {
+                let m = e.gsensor
+                return .GamepadSensorEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    sensor: SensorType::from_value(m.sensor as i64) or .INVALID,
+                    data: Vec3{ x: m.data[0], y: m.data[1], z: m.data[2] },
+                    sensor_timestamp: m.sensor_timestamp,
+                }
             }
-        }
-        case AUDIO_DEVICE_ADDED {
-            let m = unsafe {
-                e.adevice
+            case AUDIO_DEVICE_ADDED {
+                let m = e.adevice
+                return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED, recording: m.recording }
             }
-            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED, recording: m.recording }
-        }
-        case AUDIO_DEVICE_REMOVED {
-            let m = unsafe {
-                e.adevice
+            case AUDIO_DEVICE_REMOVED {
+                let m = e.adevice
+                return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED, recording: m.recording }
             }
-            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED, recording: m.recording }
-        }
-        case AUDIO_DEVICE_FORMAT_CHANGED {
-            let m = unsafe {
-                e.adevice
+            case AUDIO_DEVICE_FORMAT_CHANGED {
+                let m = e.adevice
+                return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .FORMAT_CHANGED, recording: m.recording }
             }
-            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .FORMAT_CHANGED, recording: m.recording }
-        }
-        case FINGER_DOWN {
-            let m = unsafe {
-                e.tfinger
+            case FINGER_DOWN {
+                let m = e.tfinger
+                return .TouchFingerEvent{
+                    timestamp: ts,
+                    kind: .DOWN,
+                    touch_id: m.touchID,
+                    finger_id: m.fingerID,
+                    x: m.x,
+                    y: m.y,
+                    dx: m.dx,
+                    dy: m.dy,
+                    pressure: m.pressure,
+                    window_id: m.windowID,
+                }
             }
-            return .TouchFingerEvent{
-                timestamp: ts,
-                kind: .DOWN,
-                touch_id: m.touchID,
-                finger_id: m.fingerID,
-                x: m.x,
-                y: m.y,
-                dx: m.dx,
-                dy: m.dy,
-                pressure: m.pressure,
-                window_id: m.windowID,
+            case FINGER_MOTION {
+                let m = e.tfinger
+                return .TouchFingerEvent{
+                    timestamp: ts,
+                    kind: .MOTION,
+                    touch_id: m.touchID,
+                    finger_id: m.fingerID,
+                    x: m.x,
+                    y: m.y,
+                    dx: m.dx,
+                    dy: m.dy,
+                    pressure: m.pressure,
+                    window_id: m.windowID,
+                }
             }
-        }
-        case FINGER_MOTION {
-            let m = unsafe {
-                e.tfinger
+            case FINGER_UP {
+                let m = e.tfinger
+                return .TouchFingerEvent{
+                    timestamp: ts,
+                    kind: .UP,
+                    touch_id: m.touchID,
+                    finger_id: m.fingerID,
+                    x: m.x,
+                    y: m.y,
+                    dx: m.dx,
+                    dy: m.dy,
+                    pressure: m.pressure,
+                    window_id: m.windowID,
+                }
             }
-            return .TouchFingerEvent{
-                timestamp: ts,
-                kind: .MOTION,
-                touch_id: m.touchID,
-                finger_id: m.fingerID,
-                x: m.x,
-                y: m.y,
-                dx: m.dx,
-                dy: m.dy,
-                pressure: m.pressure,
-                window_id: m.windowID,
+            case FINGER_CANCELED {
+                let m = e.tfinger
+                return .TouchFingerEvent{
+                    timestamp: ts,
+                    kind: .CANCELED,
+                    touch_id: m.touchID,
+                    finger_id: m.fingerID,
+                    x: m.x,
+                    y: m.y,
+                    dx: m.dx,
+                    dy: m.dy,
+                    pressure: m.pressure,
+                    window_id: m.windowID,
+                }
             }
-        }
-        case FINGER_UP {
-            let m = unsafe {
-                e.tfinger
+            case PINCH_BEGIN {
+                let m = e.pinch
+                return .PinchEvent{ timestamp: ts, kind: .BEGIN, scale: m.scale, window_id: m.windowID }
             }
-            return .TouchFingerEvent{
-                timestamp: ts,
-                kind: .UP,
-                touch_id: m.touchID,
-                finger_id: m.fingerID,
-                x: m.x,
-                y: m.y,
-                dx: m.dx,
-                dy: m.dy,
-                pressure: m.pressure,
-                window_id: m.windowID,
+            case PINCH_UPDATE {
+                let m = e.pinch
+                return .PinchEvent{ timestamp: ts, kind: .UPDATE, scale: m.scale, window_id: m.windowID }
             }
-        }
-        case FINGER_CANCELED {
-            let m = unsafe {
-                e.tfinger
+            case PINCH_END {
+                let m = e.pinch
+                return .PinchEvent{ timestamp: ts, kind: .END, scale: m.scale, window_id: m.windowID }
             }
-            return .TouchFingerEvent{
-                timestamp: ts,
-                kind: .CANCELED,
-                touch_id: m.touchID,
-                finger_id: m.fingerID,
-                x: m.x,
-                y: m.y,
-                dx: m.dx,
-                dy: m.dy,
-                pressure: m.pressure,
-                window_id: m.windowID,
+            case CLIPBOARD_UPDATE {
+                let m = e.clipboard
+                return .ClipboardUpdateEvent{ timestamp: ts, owner: m.owner, mime_types: list.clone() }
             }
-        }
-        case PINCH_BEGIN {
-            let m = unsafe {
-                e.pinch
+            case DROP_BEGIN {
+                let m = e.drop
+                return .DropEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    kind: .BEGIN,
+                    x: m.x,
+                    y: m.y,
+                    source: text_or_none(m.source),
+                    data: text_or_none(m.data),
+                }
             }
-            return .PinchEvent{ timestamp: ts, kind: .BEGIN, scale: m.scale, window_id: m.windowID }
-        }
-        case PINCH_UPDATE {
-            let m = unsafe {
-                e.pinch
+            case DROP_POSITION {
+                let m = e.drop
+                return .DropEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    kind: .POSITION,
+                    x: m.x,
+                    y: m.y,
+                    source: text_or_none(m.source),
+                    data: text_or_none(m.data),
+                }
             }
-            return .PinchEvent{ timestamp: ts, kind: .UPDATE, scale: m.scale, window_id: m.windowID }
-        }
-        case PINCH_END {
-            let m = unsafe {
-                e.pinch
+            case DROP_FILE {
+                let m = e.drop
+                return .DropEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    kind: .FILE,
+                    x: m.x,
+                    y: m.y,
+                    source: text_or_none(m.source),
+                    data: text_or_none(m.data),
+                }
             }
-            return .PinchEvent{ timestamp: ts, kind: .END, scale: m.scale, window_id: m.windowID }
-        }
-        case CLIPBOARD_UPDATE {
-            let m = unsafe {
-                e.clipboard
+            case DROP_TEXT {
+                let m = e.drop
+                return .DropEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    kind: .TEXT,
+                    x: m.x,
+                    y: m.y,
+                    source: text_or_none(m.source),
+                    data: text_or_none(m.data),
+                }
             }
-            return .ClipboardUpdateEvent{ timestamp: ts, owner: m.owner, mime_types: list.clone() }
-        }
-        case DROP_BEGIN {
-            let m = unsafe {
-                e.drop
+            case DROP_COMPLETE {
+                let m = e.drop
+                return .DropEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    kind: .COMPLETE,
+                    x: m.x,
+                    y: m.y,
+                    source: text_or_none(m.source),
+                    data: text_or_none(m.data),
+                }
             }
-            return .DropEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                kind: .BEGIN,
-                x: m.x,
-                y: m.y,
-                source: text_or_none(m.source),
-                data: text_or_none(m.data),
+            default {
+                return other
             }
-        }
-        case DROP_POSITION {
-            let m = unsafe {
-                e.drop
-            }
-            return .DropEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                kind: .POSITION,
-                x: m.x,
-                y: m.y,
-                source: text_or_none(m.source),
-                data: text_or_none(m.data),
-            }
-        }
-        case DROP_FILE {
-            let m = unsafe {
-                e.drop
-            }
-            return .DropEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                kind: .FILE,
-                x: m.x,
-                y: m.y,
-                source: text_or_none(m.source),
-                data: text_or_none(m.data),
-            }
-        }
-        case DROP_TEXT {
-            let m = unsafe {
-                e.drop
-            }
-            return .DropEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                kind: .TEXT,
-                x: m.x,
-                y: m.y,
-                source: text_or_none(m.source),
-                data: text_or_none(m.data),
-            }
-        }
-        case DROP_COMPLETE {
-            let m = unsafe {
-                e.drop
-            }
-            return .DropEvent{
-                timestamp: ts,
-                window_id: m.windowID,
-                kind: .COMPLETE,
-                x: m.x,
-                y: m.y,
-                source: text_or_none(m.source),
-                data: text_or_none(m.data),
-            }
-        }
-        default {
-            return other
         }
     }
 }

@@ -1,0 +1,19 @@
+// error[DZ0531]
+// An `Rc`'s count is not for two threads.
+struct State {
+    pub(module) n: Rc<i32>
+}
+
+fn fill(_s: &mut State, _out: &mut []f32) {}
+
+#[main_thread]
+fn run() !-> void {
+    let n = Rc<i32>(0)
+    let _ = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, State{ n: n }, fill) or return
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

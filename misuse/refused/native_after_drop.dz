@@ -1,0 +1,16 @@
+// error[DZ0413]
+// SDL's own pointer is tied to the window it is of.
+#[main_thread]
+fn run() !-> void {
+    let p = {
+        let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+        w.native()
+    }
+    println!("{}", p == null)
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

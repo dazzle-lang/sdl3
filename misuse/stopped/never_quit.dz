@@ -1,0 +1,18 @@
+// ends well
+// A program that never calls `quit` drops its handles and ends.
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_AUDIO_DRIVER, "dummy")
+    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    w.show()
+    let s = sdl::AudioStream::open(sdl::DEFAULT_PLAYBACK, sdl::AudioSpec{}) or return
+    s.resume() or return
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

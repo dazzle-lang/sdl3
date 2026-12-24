@@ -1,0 +1,22 @@
+// error[DZ0418]
+// The state is this thread's only while `with` runs.
+struct State {
+    pub(module) n: i32
+}
+
+fn fill(_s: &mut State, _out: &mut []f32) {}
+
+#[main_thread]
+fn run() !-> void {
+    let mut source = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, State{ n: 0 }, fill) or return
+    let mut kept: ^mut State = null
+    source.with(fn(s) { kept = s })
+    let state = kept or return
+    state.n = 1
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

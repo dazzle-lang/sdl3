@@ -1,0 +1,18 @@
+// error[DZ0531]
+#[main_thread]
+fn title(w: sdl::Window) {
+    println!("{}", w.id())
+}
+
+#[main_thread]
+fn run() !-> void {
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    let mut t = spawn(title, w)
+    t.join()
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

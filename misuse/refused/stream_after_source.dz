@@ -1,0 +1,17 @@
+// error[DZ0413]
+fn quiet(_n: &mut i32, _out: &mut []f32) {}
+
+#[main_thread]
+fn run() !-> void {
+    let stream = {
+        let s = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, 0, quiet) or return
+        s.stream()
+    }
+    stream.resume() or return
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

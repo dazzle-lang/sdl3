@@ -1,0 +1,188 @@
+# SDL 3 for Dazzle
+
+[SDL](https://www.libsdl.org) 3.4 for [Dazzle](https://github.com/dazzle-lang/Dazzle):
+windows, OpenGL contexts, the keyboard, mouse and gamepads, sound, files and other programs,
+spelt as Dazzle spells it. `sdl::Window::create` calls the header's `SDL_CreateWindow`, and
+each function's doc comment names the one it calls and its C declaration.
+
+It is not the C functions under other names. A program that uses it writes no `unsafe`,
+cannot use a handle that is gone or free one twice, and gets SDL's own message where SDL can
+fail.
+
+```toml
+[dependencies]
+sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.1.0" }
+std = { open = true }
+```
+
+It needs Dazzle 0.5 or later.
+
+```dz
+#[main_thread]
+fn run() !-> void {
+    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
+    let window = sdl::Window::create("Dazzle + SDL 3", 1280, 720, .{ .OPENGL, .RESIZABLE }) or return
+    let context = window.gl_create_context() or return
+    context.make_current(&window) or return
+    let sound = sdl::Wav::load("kick.wav") or return
+    let out = sdl::AudioStream::open(sdl::DEFAULT_PLAYBACK, sound.spec) or return
+    out.resume() or return
+
+    let mut last = sdl::get_ticks_ns()
+    let mut running = true
+    while running {
+        loop {
+            let e = sdl::poll_event() or break
+            switch e {
+                case QuitEvent { running = false }
+                case KeyboardEvent(k) {
+                    if k.down && k.key == sdl::Keycode::SPACE {
+                        out.put(&sound.data[..]) or return
+                    }
+                }
+                default {}
+            }
+        }
+        let now = sdl::get_ticks_ns()
+        let seconds = (now - last) as f32 / 1000000000
+        last = now
+        update(seconds, sdl::is_key_down(.LEFT), sdl::is_key_down(.RIGHT))
+        draw(window.size_in_pixels())
+        window.gl_swap() or return
+    }
+}
+
+fn main() {
+    run() or { e -> panic!("{}", e.message) }
+    sdl::quit()
+}
+```
+
+[`examples/hello`](examples/hello) is a window, gamepads and a tone made as it is played, and
+[`examples/opengl`](examples/opengl) a triangle in OpenGL 3.3, with glad.
+
+`dz build` fetches this module and SDL itself, at the commits your project's `dazzle.lock`
+pins, and builds SDL with its own CMake from the recipe in [`dazzle.toml`](dazzle.toml), as
+a static library, for Windows, Linux and macOS. `SDL_MAIN_HANDLED` is defined, so a
+program's `main` is its own: `sdl::init` tells SDL so.
+
+**On Linux** SDL builds the window drivers whose headers it finds, X11's (`libx11-dev`,
+`libxext-dev`, and Xrandr, Xcursor, Xi and Xinerama's) or Wayland's, and will not be built
+with neither. For sound nothing needs installing: SDL's driver for ALSA is compiled against
+alsa-lib's own headers, which the recipe fetches at a pinned commit where the system has none
+([`cmake/CMakeLists.txt`](cmake/CMakeLists.txt)), and the program loads the system's
+`libasound.so.2` as its sound starts. On a desktop with PipeWire or PulseAudio, ALSA's
+default device is theirs; a Linux with only one of those, and nothing that answers for ALSA,
+needs its own headers there when SDL is built. A machine without the library, or an SDL with
+no driver for a sound card, is an error from `sdl::init(.{ .AUDIO })` that says so, and
+`sdl::get_audio_driver` lists what was built in.
+
+## Who keeps what alive
+
+- **A handle is a type of this module, which frees it in `drop`**: `Window`, `GlContext`,
+  `Cursor`, `Joystick`, `Gamepad`, `AudioDevice`, `AudioStream`, `AudioSource`, `IoStream`,
+  `Storage`, `Process`, `Properties`. It moves and is not copied, so it is freed once and
+  `dz check` refuses its use after.
+- **What SDL destroys with something else keeps that open**: a `GlContext` keeps its window,
+  and a popup or child window its parent, so they are dropped in any order.
+  `window.share()` is another handle to the same window, open until both are gone. A window
+  cannot be made its own parent's parent.
+- **An audio device and its streams keep nothing of each other's.** SDL unbinds a stream as
+  its device closes, and the stream still holds its samples. `AudioStream::open` makes a
+  device for the one stream, and closes it with it.
+- **After `quit`, SDL has destroyed its windows, contexts, pads, devices and streams.** A
+  handle that is left does nothing when it is dropped, and a call with it panics: "sdl: this
+  window was destroyed when SDL was shut down". That holds after SDL is started again too: a
+  handle knows which start it is of. It is checked as the program runs, at each call, for no
+  signature can say what `quit` ends. A `Process`, an `IoStream`, a `Storage` and a stream made
+  while sound was not started are the program's, and work on.
+- **What SDL lends is copied, or has the life of what lends it.** Text and lists in an event
+  are copied as it is read, so an `Event` may be kept. What SDL returns in memory of its own
+  is a `String` or a `List`, copied and freed; text SDL keeps for the program's life is a
+  `const &str`. `window.native()`, `context.native()` and `raw_event.native()`, for a library
+  over SDL's own C such as Dear ImGui's SDL 3 backend, are pointers tied to what they are of.
+- **An object is never lent under another's name.** An event has a `window_id`, and
+  `sdl::keyboard_focus()` is a window's number to compare with `window.id()`: SDL's functions
+  from a number to a window would give a second owner, and are not bound.
+
+## What is reviewed
+
+`dz bind` wrote the first draft from `SDL.h` (Dazzle's spec §15.2). Every function has been
+reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is left under
+`#[review]`, and `dz bind` run again over the binding adds nothing.
+
+- **What can fail returns an error with SDL's message in it**:
+  `sdl::Window::create(…) or return`, and `e.message` is `SDL_CreateWindow: …`.
+- **Everything is the main thread's**, as SDL's headers say of most of it, and `dz check`
+  refuses SDL called on another: all but the clock, `delay` and rectangles, and what an
+  `AudioSource`'s function does. SDL lets some of the rest be called on any thread; here it
+  cannot be, so a WAV is loaded on the main thread too.
+- **Sound is pushed or pulled.** An `AudioStream` is given samples when `queued()` runs low.
+  An `AudioSource` asks a function of the program's for them on SDL's audio thread: its state
+  is moved in, must be `Send`, and is reached afterwards only through `with`, which holds the
+  stream while it runs. So the two threads never have it at once, and the function cannot call
+  SDL's windows.
+- **SDL's other callbacks are not bound**: event filters and watches, timers, log functions,
+  hint callbacks, file dialogs. SDL runs them on whatever thread it is on with a pointer it
+  keeps. File dialogs are for 0.2.0.
+- **Properties have types**: `set_number`, `get_string`, `type_of`. A pointer is neither given
+  nor taken. A `Properties` the program made is freed with it. SDL's own, such as
+  `window.properties()`, are written only under names that are not SDL's, since some are
+  addresses it trusts.
+- **Events are one union**, `sdl::Event`, of structs of this module, with times in
+  nanoseconds and floats where SDL 3 has them. An event with no struct here is an
+  `OtherEvent` with SDL's number for it, as a pen's are.
+- **SDL's enums are the binding's own**, written from the headers by
+  [`tools/gen_enums.py`](tools/gen_enums.py) into [`src/enums.dz`](src/enums.dz) and held to
+  SDL's values by `dz test`: `sdl::Scancode`, `sdl::GamepadButton`, with `name()`,
+  `from_value` and `variants()`. Sets of bits are `#[flags]` enums, `.{ .VIDEO, .AUDIO }`.
+  SDL's names for hints and properties are constants too, `sdl::HINT_VIDEO_DRIVER`.
+- **A point is `std`'s vector**: `SDL_FPoint` is a `Vec2` and `SDL_Point` a `Vec2i`. A
+  rectangle is the binding's own, `sdl::Rect` and `sdl::FRect`.
+- **A pointer and a count are a slice**, measured before SDL sees it: a cursor's bits, a
+  channel map, the samples of each channel.
+- **OpenGL's functions** come from a loader: `sdl::gl_load(gl::gladLoadGL)`. The binding vouches
+  that SDL finds them, not for what is done with them: OpenGL's own C is as safe as its
+  binding.
+
+**What is not bound** says so beside what is, in a `// Not bound:` comment naming each C
+function and why, and [`src/not_bound.dz`](src/not_bound.dz) lists the headers left out whole.
+Surfaces, the 2D renderer and textures, touch devices, pens, sensors, cameras and file dialogs
+are for 0.2.0, and the GPU API for 0.3.0.
+
+## Working on it
+
+`dz test` runs the tests, which need no screen, sound card or pad: SDL's `dummy` drivers, its
+virtual gamepad, a WAV in memory, and every enum held to SDL's value. The one test of an
+OpenGL context uses SDL's `offscreen` driver, and passes without testing where the machine
+has no EGL.
+
+[`misuse/`](misuse) holds what the binding is to stop: programs `dz check` must refuse, each
+with the error it is refused with, and programs that must end with a panic that says why, or
+end well.
+
+```sh
+python3 misuse/run.py path/to/dz
+```
+
+To look for a leak or a bad address, have the compiler watch for them:
+
+```sh
+DZ_CFLAGS="-fsanitize=address,undefined" DZ_LDFLAGS="-fsanitize=address,undefined" dz test .
+```
+
+To change the enums, edit `tools/gen_enums.py` and run it with SDL's headers, which
+`dz build` fetches under `build/deps/`:
+
+```sh
+python3 tools/gen_enums.py build/deps/SDL-829a65d769d9/include/SDL3
+```
+
+To bring in a newer SDL 3, change `rev` in `dazzle.toml` and `SDL_REV` beside it, and run
+`dz bind` from a project that depends on SDL's recipe, `--out` this repository: it keeps what
+is written, adds what the header has that the binding does not, and marks for review each
+function the header changed.
+
+SDL is under the zlib licence; this binding is under the [MIT licence](LICENSE). alsa-lib is
+under the LGPL 2.1: its source is fetched for the declarations in its headers, none of it is
+compiled, copied here or linked, and a program finds the system's own library as it runs.

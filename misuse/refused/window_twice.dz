@@ -1,0 +1,15 @@
+// error[DZ0401]
+// A handle has one owner, so it is freed once: this moves it, and `share` makes another.
+#[main_thread]
+fn run() !-> void {
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    let a = w
+    let b = w
+    println!("{} {}", a.id(), b.id())
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

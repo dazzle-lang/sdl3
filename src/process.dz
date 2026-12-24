@@ -100,6 +100,7 @@ pub struct Process {
                 return error("SDL_SetEnvironmentVariable: {}", get_error())
             }
         }
+        // SDL copies the environment as it starts the process, before this returns.
         unsafe {
             native::SDL_SetPointerProperty(props.id(), native::SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env as ^mut void)
         }

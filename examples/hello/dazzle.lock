@@ -1,0 +1,8 @@
+# Written by `dz`: the commit each git source is pinned to (spec §3.2). Check it
+# in, so that every machine builds the same code. Delete an entry to resolve its
+# version again.
+
+git = [
+    { url = "https://github.com/alsa-project/alsa-lib", rev = "81d70a27136840fa8fb1bec6eb8e04fc1475a380", commit = "81d70a27136840fa8fb1bec6eb8e04fc1475a380" },
+    { url = "https://github.com/libsdl-org/SDL", rev = "829a65d769d935c4852f8159e964312c0957260a", commit = "829a65d769d935c4852f8159e964312c0957260a" },
+]

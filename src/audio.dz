@@ -585,6 +585,7 @@ pub struct AudioStream {
             if c.len != n {
                 return error("put_planar_f32: channels of {} samples and of {}", n, c.len)
             }
+            // The same floats as SDL's `void*`.
             list.push(unsafe {
                 c.ptr as ^void
             })
@@ -794,6 +795,7 @@ impl Drop for Feeders {
 /// is done when it returns.
 #[main_thread]
 fn stop_feeding(f: ^Feeder) {
+    // A `Feeder` in `FEEDERS`: both who call this have one that is still there.
     unsafe {
         let feeder = f or return
         if alive(.AUDIO, feeder.made) {
@@ -809,7 +811,7 @@ fn feed(userdata: ^mut void, stream: ^mut native::SDL_AudioStream, additional: i
     if additional <= 0 {
         return
     }
-    // The `Feeder` `AudioSource::open` gave SDL, which is dropped after the stream is.
+    // The `Feeder` `open_audio_source` gave SDL, which is dropped after the stream is.
     let feeder = unsafe {
         userdata as ^mut Feeder or return
     }
@@ -834,42 +836,12 @@ fn feed(userdata: ^mut void, stream: ^mut native::SDL_AudioStream, additional: i
 ///             s = (t.phase * 6.2831853).sin() * 0.1
 ///         }
 ///     }
-///     let tone = sdl::AudioSource<Tone>::open(sdl::DEFAULT_PLAYBACK, 1, 48000, Tone{ phase: 0 }, fill) or return
+///     let tone = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, Tone{ phase: 0 }, fill) or return
 ///     tone.stream().resume() or return
 ///     tone.with(fn(t) { t.phase = 0 })
 pub struct AudioSource<S: Send> {
-    m_stream: AudioStream
-    m_feeder: ^mut Feeder
-
-    /// `f` is called on SDL's audio thread with `state` and with the floats to fill, `channels`
-    /// of them for each sample, from -1 to 1, all 0 as it gets them. It is on a clock: one that
-    /// waits, for a file or a lock, is heard as a gap. The source is paused until its stream's
-    /// `resume`.
-    #[main_thread]
-    pub fn open(
-        device: u32,
-        channels: i32,
-        freq: i32,
-        state: S,
-        f: fn(state: &mut S, out: &mut []f32) kills state
-    ) !-> AudioSource<S> {
-        if !native::SDL_IsAudioDevicePlayback(device) {
-            return error("AudioSource::open: the device does not play")
-        }
-        let mut stream = AudioStream::open(device, AudioSpec{ format: .F32LE, channels: channels, freq: freq }) or return
-        stream.m_fed = true
-        // A new box is no other's, and adding it to the list moves no other box.
-        unsafe {
-            FEEDERS.all.push(Box<FeederOf<S>>(FeederOf<S>{ stream: stream.live(), made: era(.AUDIO), buffer: List<f32>(), state: state, f: f }))
-        }
-        let last = FEEDERS.all.last() or unreachable
-        let p = last.ptr()
-        // The stream keeps the box, which `drop` takes away after it.
-        unsafe {
-            native::SDL_SetAudioStreamGetCallback(stream.live(), feed, p as ^mut void)
-        }
-        return AudioSource<S>{ m_stream: stream, m_feeder: p }
-    }
+    pub(module) m_stream: AudioStream
+    pub(module) m_feeder: ^mut Feeder
 
     /// The stream it plays through: `resume`, `pause`, `set_gain`.
     pub fn stream(&self) -> &AudioStream in self {
@@ -881,7 +853,7 @@ pub struct AudioSource<S: Send> {
     /// The library's `SDL_LockAudioStream`: `bool SDL_LockAudioStream(SDL_AudioStream *stream)`.
     /// Runs `f` on this thread with the state, while the audio thread waits: `f` is short.
     #[main_thread]
-    pub fn with(&mut self, f: view fn(&mut S)) {
+    pub fn with(&mut self, f: view fn(state: &mut S) kills state) kills self {
         m_stream.lock()
         // `m_feeder` is this source's own `FeederOf<S>`, and the lock keeps `feed` from it.
         unsafe {
@@ -890,6 +862,36 @@ pub struct AudioSource<S: Send> {
         }
         m_stream.unlock()
     }
+}
+
+/// Sound made as it is played, by a function: `f` is called on SDL's audio thread with `state`
+/// and with the floats to fill, `channels` of them for each sample, from -1 to 1, all 0 as it
+/// gets them. It is on a clock: one that waits, for a file or a lock, is heard as a gap. The
+/// source is paused until its stream's `resume`.
+#[main_thread]
+pub fn open_audio_source<S: Send>(
+    device: u32,
+    channels: i32,
+    freq: i32,
+    state: S,
+    f: fn(state: &mut S, out: &mut []f32) kills state
+) !-> AudioSource<S> {
+    if !native::SDL_IsAudioDevicePlayback(device) {
+        return error("open_audio_source: the device does not play")
+    }
+    let mut stream = AudioStream::open(device, AudioSpec{ format: .F32LE, channels: channels, freq: freq }) or return
+    stream.m_fed = true
+    // A new box is no other's, and adding it to the list moves no other box.
+    unsafe {
+        FEEDERS.all.push(Box<FeederOf<S>>(FeederOf<S>{ stream: stream.live(), made: era(.AUDIO), buffer: List<f32>(), state: state, f: f }))
+    }
+    let last = FEEDERS.all.last() or unreachable
+    let p = last.ptr()
+    // The stream keeps the box, which `drop` takes away after it.
+    unsafe {
+        native::SDL_SetAudioStreamGetCallback(stream.live(), feed, p as ^mut void)
+    }
+    return AudioSource<S>{ m_stream: stream, m_feeder: p }
 }
 
 impl<S> Drop for AudioSource<S> {
@@ -951,6 +953,7 @@ pub struct Wav {
 
 #[main_thread]
 fn wav(c: native::SDL_AudioSpec, p: ^mut u8, n: u32) -> Wav {
+    // SDL's own allocation, which `take_bytes` copies and frees.
     return Wav{
         spec: spec_from_c(c),
         data: take_bytes(unsafe {
@@ -995,6 +998,7 @@ pub fn convert_audio_samples(data: &[]u8, from: AudioSpec, to: AudioSpec) !-> Li
     if !native::SDL_ConvertAudioSamples(&a, data.ptr, count_of(data.len), &b, &mut p, &mut n) {
         return error("SDL_ConvertAudioSamples: {}", get_error())
     }
+    // SDL's own allocation, which `take_bytes` copies and frees.
     return take_bytes(unsafe {
         p as ^mut void
     }, n as usize)

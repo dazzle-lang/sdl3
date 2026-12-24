@@ -622,7 +622,7 @@ fn count(c: &mut Counter, out: &mut []f32) kills c.log@items {
 fn a_source_is_asked_for_its_samples() {
     start(.{ .AUDIO })
     {
-        let mut source = AudioSource<Counter>::open(DEFAULT_PLAYBACK, 1, 48000, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
+        let mut source = open_audio_source(DEFAULT_PLAYBACK, 1, 48000, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
         source.stream().resume() or panic!("{}", get_error())
         let mut calls = 0
         let mut waited = 0
@@ -638,7 +638,7 @@ fn a_source_is_asked_for_its_samples() {
         assert(!changes_input(source.stream()))
     }
     // One left playing as sound stops, and dropped after.
-    let left = AudioSource<Counter>::open(DEFAULT_PLAYBACK, 2, 44100, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
+    let left = open_audio_source(DEFAULT_PLAYBACK, 2, 44100, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
     left.stream().resume() or panic!("{}", get_error())
     delay(20)
     quit()

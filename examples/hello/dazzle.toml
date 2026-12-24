@@ -1,0 +1,8 @@
+[module]
+name    = "hello"
+sources = ["src/**/*.dz"]
+
+# A window, a tone and a gamepad, over the binding in this repository; CI builds it.
+[dependencies]
+std = { open = true }
+sdl = { path = "../.." }

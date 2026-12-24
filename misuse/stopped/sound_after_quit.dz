@@ -1,0 +1,16 @@
+// panic: sdl: this audio stream was destroyed when SDL was shut down
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_AUDIO_DRIVER, "dummy")
+    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
+    let s = sdl::AudioStream::open(sdl::DEFAULT_PLAYBACK, sdl::AudioSpec{}) or return
+    sdl::quit_sub_system(.{ .AUDIO })
+    s.resume() or return
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

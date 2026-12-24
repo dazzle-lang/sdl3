@@ -1,0 +1,17 @@
+// error[DZ0594]
+// SDL's audio thread runs it, and a window is the main thread's.
+#[main_thread]
+fn fill(_n: &mut i32, _out: &mut []f32) {
+    sdl::pump_events()
+}
+
+#[main_thread]
+fn run() !-> void {
+    let _ = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, 0, fill) or return
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

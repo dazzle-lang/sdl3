@@ -1,0 +1,16 @@
+// ends well
+// No event can come, so waiting for one is an error and not for ever.
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::init(.{ .VIDEO }) or return
+    sdl::quit()
+    let _ = sdl::wait_event() or return
+    panic!("an event came")
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

@@ -1,0 +1,7 @@
+// error[DZ0528]
+// What OpenGL gives by name has no type: it is `unsafe` to say one.
+fn main() {
+    let p = sdl::gl_get_proc_address("glFlush")
+    let f = p as fn()
+    f()
+}

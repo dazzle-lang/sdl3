@@ -246,6 +246,7 @@ pub(module) fn frect_from_c(v: native::SDL_FRect) -> FRect {
 
 /// `ps` as SDL's points, with no copy: a `Vec2i` is laid out as an `SDL_Point`.
 pub(module) fn points_ptr(ps: &[]Vec2i) -> ^native::SDL_Point in ps {
+    // `layouts_are_sdl_s` tests this.
     return unsafe {
         ps.ptr as ^native::SDL_Point
     }
@@ -253,22 +254,9 @@ pub(module) fn points_ptr(ps: &[]Vec2i) -> ^native::SDL_Point in ps {
 
 /// `ps` as SDL's points, with no copy: a `Vec2` is laid out as an `SDL_FPoint`.
 pub(module) fn fpoints_ptr(ps: &[]Vec2) -> ^native::SDL_FPoint in ps {
+    // `layouts_are_sdl_s` tests this.
     return unsafe {
         ps.ptr as ^native::SDL_FPoint
-    }
-}
-
-/// `rs` as SDL's rectangles, with no copy: a `Rect` is laid out as an `SDL_Rect`.
-pub(module) fn rects_ptr(rs: &[]Rect) -> ^native::SDL_Rect in rs {
-    return unsafe {
-        rs.ptr as ^native::SDL_Rect
-    }
-}
-
-/// `rs` as SDL's rectangles, with no copy: an `FRect` is laid out as an `SDL_FRect`.
-pub(module) fn frects_ptr(rs: &[]FRect) -> ^native::SDL_FRect in rs {
-    return unsafe {
-        rs.ptr as ^native::SDL_FRect
     }
 }
 

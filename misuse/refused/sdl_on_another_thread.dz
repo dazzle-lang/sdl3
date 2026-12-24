@@ -1,0 +1,10 @@
+// error[DZ0594]
+#[main_thread]
+fn poll() {
+    let _ = sdl::poll_event()
+}
+
+fn main() {
+    let mut t = spawn(poll)
+    t.join()
+}

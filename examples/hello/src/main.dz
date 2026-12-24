@@ -1,0 +1,100 @@
+// A window whose title says where the mouse is, a tone while Space or a pad's south button is
+// held, and what is plugged in and dropped on it: SDL's window, events, gamepads and sound.
+// Escape, or closing the window, quits; `--frames 60` quits by itself.
+
+/// The tone, which SDL's audio thread makes as it is played.
+struct Tone {
+    pub(module) phase: f32
+    /// How loud it is, and is to be: moved a little each sample, for a step is a click.
+    pub(module) loud:   f32
+    pub(module) wanted: f32
+}
+
+const RATE: i32 = 48000
+
+fn fill(t: &mut Tone, out: &mut []f32) {
+    for &mut s in out {
+        t.phase = (t.phase + 440.0 / RATE as f32) % 1.0
+        t.loud += (t.wanted - t.loud) * 0.002
+        s = (t.phase * 6.2831853).sin() * t.loud
+    }
+}
+
+#[main_thread]
+fn run() !-> void {
+    sdl::set_app_metadata("Dazzle + SDL 3", "0.1.0", "org.dazzle-lang.sdl3.hello") or return
+    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
+    let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
+    let mut tone = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, RATE, Tone{ phase: 0, loud: 0, wanted: 0 }, fill) or return
+    tone.stream().resume() or return
+    println!("video {}, audio {}", sdl::get_current_video_driver() or String(), sdl::get_current_audio_driver() or String())
+
+    // Every pad plugged in, open for as long as it is.
+    let mut pads = List<sdl::Gamepad>()
+    let mut left = frames_asked()
+    let mut running = true
+    while running && left != 0 {
+        loop {
+            let e = sdl::poll_event() or break
+            switch e {
+                case QuitEvent {
+                    running = false
+                }
+                case KeyboardEvent(k) {
+                    if k.down && k.key == sdl::Keycode::ESCAPE {
+                        running = false
+                    }
+                }
+                case MouseMotionEvent(m) {
+                    window.set_title(format!("Dazzle + SDL 3: {}, {}", m.x, m.y))
+                }
+                case GamepadDeviceEvent(g) {
+                    if g.kind == .ADDED {
+                        let pad = sdl::Gamepad::open(g.which) or continue
+                        println!("pad: {}", pad.name() or String("no name"))
+                        pads.push(pad)
+                    }
+                }
+                case DropEvent(&d) {
+                    if let file = d.data.clone() {
+                        println!("dropped: {}", file)
+                    }
+                }
+                default {}
+            }
+        }
+        let mut playing = sdl::is_key_down(.SPACE)
+        for &pad in pads {
+            playing = playing || pad.button(.SOUTH)
+        }
+        let wanted: f32 = if playing {
+            0.1
+        } else {
+            0
+        }
+        tone.with(fn(t) { t.wanted = wanted })
+        sdl::delay_ns(16000000)
+        if left > 0 {
+            left -= 1
+        }
+    }
+}
+
+/// How many turns of the loop `--frames` says to make, -1 for no end.
+fn frames_asked() -> i32 {
+    let args = Process::args()
+    for i in 1..args.len() {
+        if args[i - 1].as_str() == "--frames" {
+            return (args[i].as_str().parse_i64() or -1) as i32
+        }
+    }
+    return -1
+}
+
+fn main() {
+    // What `run` made is gone when SDL quits, and an error here has its text.
+    run() or { e ->
+        panic!("{}", e.message)
+    }
+    sdl::quit()
+}

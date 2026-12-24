@@ -258,6 +258,7 @@ pub(module) fn copy_text(p: ^mut i8) -> String? {
 /// Frees text SDL allocated; null is nothing to free.
 #[main_thread]
 pub(module) fn free_text(p: ^mut i8) {
+    // SDL's own allocation, given to the caller.
     native::SDL_free(unsafe {
         p as ^mut void
     })
@@ -403,6 +404,7 @@ pub fn get_preferred_locales() -> List<Locale> {
 /// Frees a list SDL allocated for the caller.
 #[main_thread]
 pub(module) fn free_list<T>(p: ^mut T) {
+    // SDL's own allocation, given to the caller.
     native::SDL_free(unsafe {
         p as ^mut void
     })

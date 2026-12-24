@@ -1,0 +1,12 @@
+// error[DZ0501]
+#[main_thread]
+fn run() !-> void {
+    let mut calls = 0
+    let _ = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, 0, fn(_n, _out) { calls += 1 }) or return
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

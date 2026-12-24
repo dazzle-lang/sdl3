@@ -1,0 +1,5 @@
+// error[DZ0506]
+// A handle is only what SDL made.
+fn main() {
+    let _ = sdl::AudioDevice{ m_id: 1, m_made: 0 }
+}

@@ -1,0 +1,13 @@
+// panic: sdl: this stream was closed
+#[main_thread]
+fn run() !-> void {
+    let mut s = sdl::IoStream::memory() or return
+    s.close() or return
+    s.write_u8(1) or return
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}
