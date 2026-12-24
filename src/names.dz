@@ -1,0 +1,1132 @@
+// SDL's names for its hints (`set_hint`) and properties (`Properties`), as constants, so
+// that one misspelt does not compile. Written by `tools/gen_enums.py` from SDL 3.4's
+// headers; do not edit by hand.
+
+/// SDL's property `SDL_PROP_APP_METADATA_NAME_STRING`.
+pub const PROP_APP_METADATA_NAME_STRING: &cstr = "SDL.app.metadata.name"
+
+/// SDL's property `SDL_PROP_APP_METADATA_VERSION_STRING`.
+pub const PROP_APP_METADATA_VERSION_STRING: &cstr = "SDL.app.metadata.version"
+
+/// SDL's property `SDL_PROP_APP_METADATA_IDENTIFIER_STRING`.
+pub const PROP_APP_METADATA_IDENTIFIER_STRING: &cstr = "SDL.app.metadata.identifier"
+
+/// SDL's property `SDL_PROP_APP_METADATA_CREATOR_STRING`.
+pub const PROP_APP_METADATA_CREATOR_STRING: &cstr = "SDL.app.metadata.creator"
+
+/// SDL's property `SDL_PROP_APP_METADATA_COPYRIGHT_STRING`.
+pub const PROP_APP_METADATA_COPYRIGHT_STRING: &cstr = "SDL.app.metadata.copyright"
+
+/// SDL's property `SDL_PROP_APP_METADATA_URL_STRING`.
+pub const PROP_APP_METADATA_URL_STRING: &cstr = "SDL.app.metadata.url"
+
+/// SDL's property `SDL_PROP_APP_METADATA_TYPE_STRING`.
+pub const PROP_APP_METADATA_TYPE_STRING: &cstr = "SDL.app.metadata.type"
+
+/// SDL's property `SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN`.
+pub const PROP_DISPLAY_HDR_ENABLED_BOOLEAN: &cstr = "SDL.display.HDR_enabled"
+
+/// SDL's property `SDL_PROP_DISPLAY_KMSDRM_PANEL_ORIENTATION_NUMBER`.
+pub const PROP_DISPLAY_KMSDRM_PANEL_ORIENTATION_NUMBER: &cstr = "SDL.display.KMSDRM.panel_orientation"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_ALWAYS_ON_TOP_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_ALWAYS_ON_TOP_BOOLEAN: &cstr = "SDL.window.create.always_on_top"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN: &cstr = "SDL.window.create.borderless"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_CONSTRAIN_POPUP_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_CONSTRAIN_POPUP_BOOLEAN: &cstr = "SDL.window.create.constrain_popup"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_FOCUSABLE_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_FOCUSABLE_BOOLEAN: &cstr = "SDL.window.create.focusable"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN: &cstr = "SDL.window.create.external_graphics_context"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER`.
+pub const PROP_WINDOW_CREATE_FLAGS_NUMBER: &cstr = "SDL.window.create.flags"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN: &cstr = "SDL.window.create.fullscreen"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER`.
+pub const PROP_WINDOW_CREATE_HEIGHT_NUMBER: &cstr = "SDL.window.create.height"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_HIDDEN_BOOLEAN: &cstr = "SDL.window.create.hidden"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN: &cstr = "SDL.window.create.high_pixel_density"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_MAXIMIZED_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_MAXIMIZED_BOOLEAN: &cstr = "SDL.window.create.maximized"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_MENU_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_MENU_BOOLEAN: &cstr = "SDL.window.create.menu"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_METAL_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_METAL_BOOLEAN: &cstr = "SDL.window.create.metal"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_MINIMIZED_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_MINIMIZED_BOOLEAN: &cstr = "SDL.window.create.minimized"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_MODAL_BOOLEAN: &cstr = "SDL.window.create.modal"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_MOUSE_GRABBED_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_MOUSE_GRABBED_BOOLEAN: &cstr = "SDL.window.create.mouse_grabbed"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_OPENGL_BOOLEAN: &cstr = "SDL.window.create.opengl"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN: &cstr = "SDL.window.create.resizable"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_TITLE_STRING`.
+pub const PROP_WINDOW_CREATE_TITLE_STRING: &cstr = "SDL.window.create.title"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN: &cstr = "SDL.window.create.transparent"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_TOOLTIP_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_TOOLTIP_BOOLEAN: &cstr = "SDL.window.create.tooltip"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_UTILITY_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_UTILITY_BOOLEAN: &cstr = "SDL.window.create.utility"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_VULKAN_BOOLEAN: &cstr = "SDL.window.create.vulkan"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER`.
+pub const PROP_WINDOW_CREATE_WIDTH_NUMBER: &cstr = "SDL.window.create.width"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_X_NUMBER`.
+pub const PROP_WINDOW_CREATE_X_NUMBER: &cstr = "SDL.window.create.x"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_Y_NUMBER`.
+pub const PROP_WINDOW_CREATE_Y_NUMBER: &cstr = "SDL.window.create.y"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN: &cstr = "SDL.window.create.wayland.surface_role_custom"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN`.
+pub const PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN: &cstr = "SDL.window.create.wayland.create_egl_window"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_X11_WINDOW_NUMBER`.
+pub const PROP_WINDOW_CREATE_X11_WINDOW_NUMBER: &cstr = "SDL.window.create.x11.window"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_EMSCRIPTEN_CANVAS_ID_STRING`.
+pub const PROP_WINDOW_CREATE_EMSCRIPTEN_CANVAS_ID_STRING: &cstr = "SDL.window.create.emscripten.canvas_id"
+
+/// SDL's property `SDL_PROP_WINDOW_CREATE_EMSCRIPTEN_KEYBOARD_ELEMENT_STRING`.
+pub const PROP_WINDOW_CREATE_EMSCRIPTEN_KEYBOARD_ELEMENT_STRING: &cstr = "SDL.window.create.emscripten.keyboard_element"
+
+/// SDL's property `SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN`.
+pub const PROP_WINDOW_HDR_ENABLED_BOOLEAN: &cstr = "SDL.window.HDR_enabled"
+
+/// SDL's property `SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT`.
+pub const PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT: &cstr = "SDL.window.SDR_white_level"
+
+/// SDL's property `SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT`.
+pub const PROP_WINDOW_HDR_HEADROOM_FLOAT: &cstr = "SDL.window.HDR_headroom"
+
+/// SDL's property `SDL_PROP_WINDOW_UIKIT_METAL_VIEW_TAG_NUMBER`.
+pub const PROP_WINDOW_UIKIT_METAL_VIEW_TAG_NUMBER: &cstr = "SDL.window.uikit.metal_view_tag"
+
+/// SDL's property `SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER`.
+pub const PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER: &cstr = "SDL.window.uikit.opengl.framebuffer"
+
+/// SDL's property `SDL_PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER`.
+pub const PROP_WINDOW_UIKIT_OPENGL_RENDERBUFFER_NUMBER: &cstr = "SDL.window.uikit.opengl.renderbuffer"
+
+/// SDL's property `SDL_PROP_WINDOW_UIKIT_OPENGL_RESOLVE_FRAMEBUFFER_NUMBER`.
+pub const PROP_WINDOW_UIKIT_OPENGL_RESOLVE_FRAMEBUFFER_NUMBER: &cstr = "SDL.window.uikit.opengl.resolve_framebuffer"
+
+/// SDL's property `SDL_PROP_WINDOW_KMSDRM_DEVICE_INDEX_NUMBER`.
+pub const PROP_WINDOW_KMSDRM_DEVICE_INDEX_NUMBER: &cstr = "SDL.window.kmsdrm.dev_index"
+
+/// SDL's property `SDL_PROP_WINDOW_KMSDRM_DRM_FD_NUMBER`.
+pub const PROP_WINDOW_KMSDRM_DRM_FD_NUMBER: &cstr = "SDL.window.kmsdrm.drm_fd"
+
+/// SDL's property `SDL_PROP_WINDOW_COCOA_METAL_VIEW_TAG_NUMBER`.
+pub const PROP_WINDOW_COCOA_METAL_VIEW_TAG_NUMBER: &cstr = "SDL.window.cocoa.metal_view_tag"
+
+/// SDL's property `SDL_PROP_WINDOW_OPENVR_OVERLAY_ID_NUMBER`.
+pub const PROP_WINDOW_OPENVR_OVERLAY_ID_NUMBER: &cstr = "SDL.window.openvr.overlay_id"
+
+/// SDL's property `SDL_PROP_WINDOW_WAYLAND_XDG_TOPLEVEL_EXPORT_HANDLE_STRING`.
+pub const PROP_WINDOW_WAYLAND_XDG_TOPLEVEL_EXPORT_HANDLE_STRING: &cstr = "SDL.window.wayland.xdg_toplevel_export_handle"
+
+/// SDL's property `SDL_PROP_WINDOW_X11_SCREEN_NUMBER`.
+pub const PROP_WINDOW_X11_SCREEN_NUMBER: &cstr = "SDL.window.x11.screen"
+
+/// SDL's property `SDL_PROP_WINDOW_X11_WINDOW_NUMBER`.
+pub const PROP_WINDOW_X11_WINDOW_NUMBER: &cstr = "SDL.window.x11.window"
+
+/// SDL's property `SDL_PROP_WINDOW_EMSCRIPTEN_CANVAS_ID_STRING`.
+pub const PROP_WINDOW_EMSCRIPTEN_CANVAS_ID_STRING: &cstr = "SDL.window.emscripten.canvas_id"
+
+/// SDL's property `SDL_PROP_WINDOW_EMSCRIPTEN_KEYBOARD_ELEMENT_STRING`.
+pub const PROP_WINDOW_EMSCRIPTEN_KEYBOARD_ELEMENT_STRING: &cstr = "SDL.window.emscripten.keyboard_element"
+
+/// SDL's property `SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER`.
+pub const PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER: &cstr = "SDL.iostream.file_descriptor"
+
+/// SDL's property `SDL_PROP_IOSTREAM_MEMORY_SIZE_NUMBER`.
+pub const PROP_IOSTREAM_MEMORY_SIZE_NUMBER: &cstr = "SDL.iostream.memory.size"
+
+/// SDL's property `SDL_PROP_IOSTREAM_DYNAMIC_CHUNKSIZE_NUMBER`.
+pub const PROP_IOSTREAM_DYNAMIC_CHUNKSIZE_NUMBER: &cstr = "SDL.iostream.dynamic.chunksize"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING`.
+pub const PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING: &cstr = "SDL.process.create.working_directory"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_STDIN_NUMBER`.
+pub const PROP_PROCESS_CREATE_STDIN_NUMBER: &cstr = "SDL.process.create.stdin_option"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER`.
+pub const PROP_PROCESS_CREATE_STDOUT_NUMBER: &cstr = "SDL.process.create.stdout_option"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_STDERR_NUMBER`.
+pub const PROP_PROCESS_CREATE_STDERR_NUMBER: &cstr = "SDL.process.create.stderr_option"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN`.
+pub const PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN: &cstr = "SDL.process.create.stderr_to_stdout"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN`.
+pub const PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN: &cstr = "SDL.process.create.background"
+
+/// SDL's property `SDL_PROP_PROCESS_CREATE_CMDLINE_STRING`.
+pub const PROP_PROCESS_CREATE_CMDLINE_STRING: &cstr = "SDL.process.create.cmdline"
+
+/// SDL's property `SDL_PROP_PROCESS_PID_NUMBER`.
+pub const PROP_PROCESS_PID_NUMBER: &cstr = "SDL.process.pid"
+
+/// SDL's property `SDL_PROP_PROCESS_BACKGROUND_BOOLEAN`.
+pub const PROP_PROCESS_BACKGROUND_BOOLEAN: &cstr = "SDL.process.background"
+
+/// SDL's property `SDL_PROP_JOYSTICK_CAP_MONO_LED_BOOLEAN`.
+pub const PROP_JOYSTICK_CAP_MONO_LED_BOOLEAN: &cstr = "SDL.joystick.cap.mono_led"
+
+/// SDL's property `SDL_PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN`.
+pub const PROP_JOYSTICK_CAP_RGB_LED_BOOLEAN: &cstr = "SDL.joystick.cap.rgb_led"
+
+/// SDL's property `SDL_PROP_JOYSTICK_CAP_PLAYER_LED_BOOLEAN`.
+pub const PROP_JOYSTICK_CAP_PLAYER_LED_BOOLEAN: &cstr = "SDL.joystick.cap.player_led"
+
+/// SDL's property `SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN`.
+pub const PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN: &cstr = "SDL.joystick.cap.rumble"
+
+/// SDL's property `SDL_PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN`.
+pub const PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN: &cstr = "SDL.joystick.cap.trigger_rumble"
+
+/// SDL's property `SDL_PROP_TEXTINPUT_TYPE_NUMBER`.
+pub const PROP_TEXTINPUT_TYPE_NUMBER: &cstr = "SDL.textinput.type"
+
+/// SDL's property `SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER`.
+pub const PROP_TEXTINPUT_CAPITALIZATION_NUMBER: &cstr = "SDL.textinput.capitalization"
+
+/// SDL's property `SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN`.
+pub const PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN: &cstr = "SDL.textinput.autocorrect"
+
+/// SDL's property `SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN`.
+pub const PROP_TEXTINPUT_MULTILINE_BOOLEAN: &cstr = "SDL.textinput.multiline"
+
+/// SDL's property `SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER`.
+pub const PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER: &cstr = "SDL.textinput.android.inputtype"
+
+/// SDL's property `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN`.
+pub const PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN: &cstr = "SDL.audiostream.auto_cleanup"
+
+/// Specify the behavior of Alt+Tab while the keyboard is grabbed.
+pub const HINT_ALLOW_ALT_TAB_WHILE_GRABBED: &cstr = "SDL_ALLOW_ALT_TAB_WHILE_GRABBED"
+
+/// A variable to control whether the SDL activity is allowed to be re-created.
+pub const HINT_ANDROID_ALLOW_RECREATE_ACTIVITY: &cstr = "SDL_ANDROID_ALLOW_RECREATE_ACTIVITY"
+
+/// A variable to control whether the event loop will block itself when the app is paused.
+pub const HINT_ANDROID_BLOCK_ON_PAUSE: &cstr = "SDL_ANDROID_BLOCK_ON_PAUSE"
+
+/// A variable to control whether low latency audio should be enabled.
+pub const HINT_ANDROID_LOW_LATENCY_AUDIO: &cstr = "SDL_ANDROID_LOW_LATENCY_AUDIO"
+
+/// A variable to control Android's AAudio input preset.
+pub const HINT_ANDROID_AAUDIO_INPUT_PRESET: &cstr = "SDL_ANDROID_AAUDIO_INPUT_PRESET"
+
+/// A variable to control whether we trap the Android back button to handle it manually.
+pub const HINT_ANDROID_TRAP_BACK_BUTTON: &cstr = "SDL_ANDROID_TRAP_BACK_BUTTON"
+
+/// A variable setting the app ID string.
+pub const HINT_APP_ID: &cstr = "SDL_APP_ID"
+
+/// A variable setting the application name.
+pub const HINT_APP_NAME: &cstr = "SDL_APP_NAME"
+
+/// A variable controlling whether controllers used with the Apple TV generate UI events.
+pub const HINT_APPLE_TV_CONTROLLER_UI_EVENTS: &cstr = "SDL_APPLE_TV_CONTROLLER_UI_EVENTS"
+
+/// A variable controlling whether the Apple TV remote's joystick axes will automatically
+/// match the rotation of the remote.
+pub const HINT_APPLE_TV_REMOTE_ALLOW_ROTATION: &cstr = "SDL_APPLE_TV_REMOTE_ALLOW_ROTATION"
+
+/// Specify the default ALSA audio device name.
+pub const HINT_AUDIO_ALSA_DEFAULT_DEVICE: &cstr = "SDL_AUDIO_ALSA_DEFAULT_DEVICE"
+
+/// Specify the default ALSA audio playback device name.
+pub const HINT_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE: &cstr = "SDL_AUDIO_ALSA_DEFAULT_PLAYBACK_DEVICE"
+
+/// Specify the default ALSA audio recording device name.
+pub const HINT_AUDIO_ALSA_DEFAULT_RECORDING_DEVICE: &cstr = "SDL_AUDIO_ALSA_DEFAULT_RECORDING_DEVICE"
+
+/// A variable controlling the audio category on iOS and macOS.
+pub const HINT_AUDIO_CATEGORY: &cstr = "SDL_AUDIO_CATEGORY"
+
+/// A variable controlling the default audio channel count.
+pub const HINT_AUDIO_CHANNELS: &cstr = "SDL_AUDIO_CHANNELS"
+
+/// Specify an application icon name for an audio device.
+pub const HINT_AUDIO_DEVICE_APP_ICON_NAME: &cstr = "SDL_AUDIO_DEVICE_APP_ICON_NAME"
+
+/// A variable controlling device buffer size.
+pub const HINT_AUDIO_DEVICE_SAMPLE_FRAMES: &cstr = "SDL_AUDIO_DEVICE_SAMPLE_FRAMES"
+
+/// Specify an audio stream name for an audio device.
+pub const HINT_AUDIO_DEVICE_STREAM_NAME: &cstr = "SDL_AUDIO_DEVICE_STREAM_NAME"
+
+/// Specify an application role for an audio device.
+pub const HINT_AUDIO_DEVICE_STREAM_ROLE: &cstr = "SDL_AUDIO_DEVICE_STREAM_ROLE"
+
+/// Specify whether this audio device should do audio processing.
+pub const HINT_AUDIO_DEVICE_RAW_STREAM: &cstr = "SDL_AUDIO_DEVICE_RAW_STREAM"
+
+/// Specify the input file when recording audio using the disk audio driver.
+pub const HINT_AUDIO_DISK_INPUT_FILE: &cstr = "SDL_AUDIO_DISK_INPUT_FILE"
+
+/// Specify the output file when playing audio using the disk audio driver.
+pub const HINT_AUDIO_DISK_OUTPUT_FILE: &cstr = "SDL_AUDIO_DISK_OUTPUT_FILE"
+
+/// A variable controlling the audio rate when using the disk audio driver.
+pub const HINT_AUDIO_DISK_TIMESCALE: &cstr = "SDL_AUDIO_DISK_TIMESCALE"
+
+/// A variable that specifies an audio backend to use.
+pub const HINT_AUDIO_DRIVER: &cstr = "SDL_AUDIO_DRIVER"
+
+/// A variable controlling the audio rate when using the dummy audio driver.
+pub const HINT_AUDIO_DUMMY_TIMESCALE: &cstr = "SDL_AUDIO_DUMMY_TIMESCALE"
+
+/// A variable controlling the default audio format.
+pub const HINT_AUDIO_FORMAT: &cstr = "SDL_AUDIO_FORMAT"
+
+/// A variable controlling the default audio frequency.
+pub const HINT_AUDIO_FREQUENCY: &cstr = "SDL_AUDIO_FREQUENCY"
+
+/// A variable that causes SDL to not ignore audio "monitors".
+pub const HINT_AUDIO_INCLUDE_MONITORS: &cstr = "SDL_AUDIO_INCLUDE_MONITORS"
+
+/// A variable controlling whether SDL updates joystick state when getting input events.
+pub const HINT_AUTO_UPDATE_JOYSTICKS: &cstr = "SDL_AUTO_UPDATE_JOYSTICKS"
+
+/// A variable controlling whether SDL updates sensor state when getting input events.
+pub const HINT_AUTO_UPDATE_SENSORS: &cstr = "SDL_AUTO_UPDATE_SENSORS"
+
+/// Prevent SDL from using version 4 of the bitmap header when saving BMPs.
+pub const HINT_BMP_SAVE_LEGACY_FORMAT: &cstr = "SDL_BMP_SAVE_LEGACY_FORMAT"
+
+/// A variable that decides what camera backend to use.
+pub const HINT_CAMERA_DRIVER: &cstr = "SDL_CAMERA_DRIVER"
+
+/// A variable that limits what CPU features are available.
+pub const HINT_CPU_FEATURE_MASK: &cstr = "SDL_CPU_FEATURE_MASK"
+
+/// A variable controlling whether DirectInput should be used for controllers.
+pub const HINT_JOYSTICK_DIRECTINPUT: &cstr = "SDL_JOYSTICK_DIRECTINPUT"
+
+/// A variable that specifies a dialog backend to use.
+pub const HINT_FILE_DIALOG_DRIVER: &cstr = "SDL_FILE_DIALOG_DRIVER"
+
+/// Override for SDL_GetDisplayUsableBounds().
+pub const HINT_DISPLAY_USABLE_BOUNDS: &cstr = "SDL_DISPLAY_USABLE_BOUNDS"
+
+/// Set the level of checking for invalid parameters passed to SDL functions.
+pub const HINT_INVALID_PARAM_CHECKS: &cstr = "SDL_INVALID_PARAM_CHECKS"
+
+/// Disable giving back control to the browser automatically when running with asyncify.
+pub const HINT_EMSCRIPTEN_ASYNCIFY: &cstr = "SDL_EMSCRIPTEN_ASYNCIFY"
+
+/// Specify the CSS selector used for the "default" window/canvas.
+pub const HINT_EMSCRIPTEN_CANVAS_SELECTOR: &cstr = "SDL_EMSCRIPTEN_CANVAS_SELECTOR"
+
+/// Override the binding element for keyboard inputs for Emscripten builds.
+pub const HINT_EMSCRIPTEN_KEYBOARD_ELEMENT: &cstr = "SDL_EMSCRIPTEN_KEYBOARD_ELEMENT"
+
+/// A variable that controls whether the on-screen keyboard should be shown when text input
+/// is active.
+pub const HINT_ENABLE_SCREEN_KEYBOARD: &cstr = "SDL_ENABLE_SCREEN_KEYBOARD"
+
+/// A variable that controls whether the Steam on-screen keyboard should be shown when text
+/// input is active.
+pub const HINT_ENABLE_STEAM_SCREEN_KEYBOARD: &cstr = "SDL_ENABLE_STEAM_SCREEN_KEYBOARD"
+
+/// A variable containing a list of evdev devices to use if udev is not available.
+pub const HINT_EVDEV_DEVICES: &cstr = "SDL_EVDEV_DEVICES"
+
+/// A variable controlling verbosity of the logging of SDL events pushed onto the internal
+/// queue.
+pub const HINT_EVENT_LOGGING: &cstr = "SDL_EVENT_LOGGING"
+
+/// A variable controlling whether raising the window should be done more forcefully.
+pub const HINT_FORCE_RAISEWINDOW: &cstr = "SDL_FORCE_RAISEWINDOW"
+
+/// A variable controlling how 3D acceleration is used to accelerate the SDL screen surface.
+pub const HINT_FRAMEBUFFER_ACCELERATION: &cstr = "SDL_FRAMEBUFFER_ACCELERATION"
+
+/// A variable that lets you manually hint extra gamecontroller db entries.
+pub const HINT_GAMECONTROLLERCONFIG: &cstr = "SDL_GAMECONTROLLERCONFIG"
+
+/// A variable that lets you provide a file with extra gamecontroller db entries.
+pub const HINT_GAMECONTROLLERCONFIG_FILE: &cstr = "SDL_GAMECONTROLLERCONFIG_FILE"
+
+/// A variable that overrides the automatic controller type detection.
+pub const HINT_GAMECONTROLLERTYPE: &cstr = "SDL_GAMECONTROLLERTYPE"
+
+/// A variable containing a list of devices to skip when scanning for game controllers.
+pub const HINT_GAMECONTROLLER_IGNORE_DEVICES: &cstr = "SDL_GAMECONTROLLER_IGNORE_DEVICES"
+
+/// If set, all devices will be skipped when scanning for game controllers except for the
+/// ones listed in this variable.
+pub const HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT: &cstr = "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT"
+
+/// A variable that controls whether the device's built-in accelerometer and gyro should be
+/// used as sensors for gamepads.
+pub const HINT_GAMECONTROLLER_SENSOR_FUSION: &cstr = "SDL_GAMECONTROLLER_SENSOR_FUSION"
+
+/// This variable sets the default text of the TextInput window on GDK platforms.
+pub const HINT_GDK_TEXTINPUT_DEFAULT_TEXT: &cstr = "SDL_GDK_TEXTINPUT_DEFAULT_TEXT"
+
+/// This variable sets the description of the TextInput window on GDK platforms.
+pub const HINT_GDK_TEXTINPUT_DESCRIPTION: &cstr = "SDL_GDK_TEXTINPUT_DESCRIPTION"
+
+/// This variable sets the maximum input length of the TextInput window on GDK platforms.
+pub const HINT_GDK_TEXTINPUT_MAX_LENGTH: &cstr = "SDL_GDK_TEXTINPUT_MAX_LENGTH"
+
+/// This variable sets the input scope of the TextInput window on GDK platforms.
+pub const HINT_GDK_TEXTINPUT_SCOPE: &cstr = "SDL_GDK_TEXTINPUT_SCOPE"
+
+/// This variable sets the title of the TextInput window on GDK platforms.
+pub const HINT_GDK_TEXTINPUT_TITLE: &cstr = "SDL_GDK_TEXTINPUT_TITLE"
+
+/// A variable to control whether HIDAPI uses libusb for device access.
+pub const HINT_HIDAPI_LIBUSB: &cstr = "SDL_HIDAPI_LIBUSB"
+
+/// A variable to control whether HIDAPI uses libusb for GameCube adapters.
+pub const HINT_HIDAPI_LIBUSB_GAMECUBE: &cstr = "SDL_HIDAPI_LIBUSB_GAMECUBE"
+
+/// A variable to control whether HIDAPI uses libusb only for whitelisted devices.
+pub const HINT_HIDAPI_LIBUSB_WHITELIST: &cstr = "SDL_HIDAPI_LIBUSB_WHITELIST"
+
+/// A variable to control whether HIDAPI uses udev for device detection.
+pub const HINT_HIDAPI_UDEV: &cstr = "SDL_HIDAPI_UDEV"
+
+/// A variable that specifies a GPU backend to use.
+pub const HINT_GPU_DRIVER: &cstr = "SDL_GPU_DRIVER"
+
+/// A variable to control whether SDL_hid_enumerate() enumerates all HID devices or only
+/// controllers.
+pub const HINT_HIDAPI_ENUMERATE_ONLY_CONTROLLERS: &cstr = "SDL_HIDAPI_ENUMERATE_ONLY_CONTROLLERS"
+
+/// A variable containing a list of devices to ignore in SDL_hid_enumerate().
+pub const HINT_HIDAPI_IGNORE_DEVICES: &cstr = "SDL_HIDAPI_IGNORE_DEVICES"
+
+/// A variable describing what IME UI elements the application can display.
+pub const HINT_IME_IMPLEMENTED_UI: &cstr = "SDL_IME_IMPLEMENTED_UI"
+
+/// A variable controlling whether the home indicator bar on iPhone X and later should be
+/// hidden.
+pub const HINT_IOS_HIDE_HOME_INDICATOR: &cstr = "SDL_IOS_HIDE_HOME_INDICATOR"
+
+/// A variable that lets you enable joystick (and gamecontroller) events even when your app
+/// is in the background.
+pub const HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS: &cstr = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"
+
+/// A variable containing a list of arcade stick style controllers.
+pub const HINT_JOYSTICK_ARCADESTICK_DEVICES: &cstr = "SDL_JOYSTICK_ARCADESTICK_DEVICES"
+
+/// A variable containing a list of devices that are not arcade stick style controllers.
+pub const HINT_JOYSTICK_ARCADESTICK_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_ARCADESTICK_DEVICES_EXCLUDED"
+
+/// A variable containing a list of devices that should not be considered joysticks.
+pub const HINT_JOYSTICK_BLACKLIST_DEVICES: &cstr = "SDL_JOYSTICK_BLACKLIST_DEVICES"
+
+/// A variable containing a list of devices that should be considered joysticks.
+pub const HINT_JOYSTICK_BLACKLIST_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_BLACKLIST_DEVICES_EXCLUDED"
+
+/// A variable containing a comma separated list of devices to open as joysticks.
+pub const HINT_JOYSTICK_DEVICE: &cstr = "SDL_JOYSTICK_DEVICE"
+
+/// A variable controlling whether enhanced reports should be used for controllers when
+/// using the HIDAPI driver.
+pub const HINT_JOYSTICK_ENHANCED_REPORTS: &cstr = "SDL_JOYSTICK_ENHANCED_REPORTS"
+
+/// A variable containing a list of flightstick style controllers.
+pub const HINT_JOYSTICK_FLIGHTSTICK_DEVICES: &cstr = "SDL_JOYSTICK_FLIGHTSTICK_DEVICES"
+
+/// A variable containing a list of devices that are not flightstick style controllers.
+pub const HINT_JOYSTICK_FLIGHTSTICK_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_FLIGHTSTICK_DEVICES_EXCLUDED"
+
+/// A variable controlling whether GameInput should be used for controller handling on
+/// Windows.
+pub const HINT_JOYSTICK_GAMEINPUT: &cstr = "SDL_JOYSTICK_GAMEINPUT"
+
+/// A variable controlling whether GameInput should be used for handling
+pub const HINT_JOYSTICK_GAMEINPUT_RAW: &cstr = "SDL_JOYSTICK_GAMEINPUT_RAW"
+
+/// A variable containing a list of devices known to have a GameCube form factor.
+pub const HINT_JOYSTICK_GAMECUBE_DEVICES: &cstr = "SDL_JOYSTICK_GAMECUBE_DEVICES"
+
+/// A variable containing a list of devices known not to have a GameCube form factor.
+pub const HINT_JOYSTICK_GAMECUBE_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_GAMECUBE_DEVICES_EXCLUDED"
+
+/// A variable controlling whether the HIDAPI joystick drivers should be used.
+pub const HINT_JOYSTICK_HIDAPI: &cstr = "SDL_JOYSTICK_HIDAPI"
+
+/// A variable controlling whether Nintendo Switch Joy-Con controllers will be combined into
+/// a single Pro-like controller when using the HIDAPI driver.
+pub const HINT_JOYSTICK_HIDAPI_COMBINE_JOY_CONS: &cstr = "SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo GameCube controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_GAMECUBE: &cstr = "SDL_JOYSTICK_HIDAPI_GAMECUBE"
+
+/// A variable controlling whether rumble is used to implement the GameCube controller's 3
+/// rumble modes, Stop(0), Rumble(1), and StopHard(2).
+pub const HINT_JOYSTICK_HIDAPI_GAMECUBE_RUMBLE_BRAKE: &cstr = "SDL_JOYSTICK_HIDAPI_GAMECUBE_RUMBLE_BRAKE"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo Switch Joy-Cons should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_JOY_CONS: &cstr = "SDL_JOYSTICK_HIDAPI_JOY_CONS"
+
+/// A variable controlling whether the Home button LED should be turned on when a Nintendo
+/// Switch Joy-Con controller is opened.
+pub const HINT_JOYSTICK_HIDAPI_JOYCON_HOME_LED: &cstr = "SDL_JOYSTICK_HIDAPI_JOYCON_HOME_LED"
+
+/// A variable controlling whether the HIDAPI driver for Amazon Luna controllers connected
+/// via Bluetooth should be used.
+pub const HINT_JOYSTICK_HIDAPI_LUNA: &cstr = "SDL_JOYSTICK_HIDAPI_LUNA"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo Online classic controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_NINTENDO_CLASSIC: &cstr = "SDL_JOYSTICK_HIDAPI_NINTENDO_CLASSIC"
+
+/// A variable controlling whether the HIDAPI driver for PS3 controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_PS3: &cstr = "SDL_JOYSTICK_HIDAPI_PS3"
+
+/// A variable controlling whether the Sony driver (sixaxis.sys) for PS3 controllers
+/// (Sixaxis/DualShock 3) should be used.
+pub const HINT_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER: &cstr = "SDL_JOYSTICK_HIDAPI_PS3_SIXAXIS_DRIVER"
+
+/// A variable controlling whether the HIDAPI driver for PS4 controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_PS4: &cstr = "SDL_JOYSTICK_HIDAPI_PS4"
+
+/// A variable controlling the update rate of the PS4 controller over Bluetooth when using
+/// the HIDAPI driver.
+pub const HINT_JOYSTICK_HIDAPI_PS4_REPORT_INTERVAL: &cstr = "SDL_JOYSTICK_HIDAPI_PS4_REPORT_INTERVAL"
+
+/// A variable controlling whether the HIDAPI driver for PS5 controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_PS5: &cstr = "SDL_JOYSTICK_HIDAPI_PS5"
+
+/// A variable controlling whether the player LEDs should be lit to indicate which player is
+/// associated with a PS5 controller.
+pub const HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED: &cstr = "SDL_JOYSTICK_HIDAPI_PS5_PLAYER_LED"
+
+/// A variable controlling whether the HIDAPI driver for NVIDIA SHIELD controllers should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_SHIELD: &cstr = "SDL_JOYSTICK_HIDAPI_SHIELD"
+
+/// A variable controlling whether the HIDAPI driver for Google Stadia controllers should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_STADIA: &cstr = "SDL_JOYSTICK_HIDAPI_STADIA"
+
+/// A variable controlling whether the HIDAPI driver for Bluetooth Steam Controllers should
+/// be used.
+pub const HINT_JOYSTICK_HIDAPI_STEAM: &cstr = "SDL_JOYSTICK_HIDAPI_STEAM"
+
+/// A variable controlling whether the Steam button LED should be turned on when a Steam
+/// controller is opened.
+pub const HINT_JOYSTICK_HIDAPI_STEAM_HOME_LED: &cstr = "SDL_JOYSTICK_HIDAPI_STEAM_HOME_LED"
+
+/// A variable controlling whether the HIDAPI driver for the Steam Deck builtin controller
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_STEAMDECK: &cstr = "SDL_JOYSTICK_HIDAPI_STEAMDECK"
+
+/// A variable controlling whether the HIDAPI driver for HORI licensed Steam controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_STEAM_HORI: &cstr = "SDL_JOYSTICK_HIDAPI_STEAM_HORI"
+
+/// A variable controlling whether the HIDAPI driver for some Logitech wheels should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_LG4FF: &cstr = "SDL_JOYSTICK_HIDAPI_LG4FF"
+
+/// A variable controlling whether the HIDAPI driver for 8BitDo controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_8BITDO: &cstr = "SDL_JOYSTICK_HIDAPI_8BITDO"
+
+/// A variable controlling whether the HIDAPI driver for SInput controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_SINPUT: &cstr = "SDL_JOYSTICK_HIDAPI_SINPUT"
+
+/// A variable controlling whether the HIDAPI driver for ZUIKI controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_ZUIKI: &cstr = "SDL_JOYSTICK_HIDAPI_ZUIKI"
+
+/// A variable controlling whether the HIDAPI driver for Flydigi controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_FLYDIGI: &cstr = "SDL_JOYSTICK_HIDAPI_FLYDIGI"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo Switch controllers should
+/// be used.
+pub const HINT_JOYSTICK_HIDAPI_SWITCH: &cstr = "SDL_JOYSTICK_HIDAPI_SWITCH"
+
+/// A variable controlling whether the Home button LED should be turned on when a Nintendo
+/// Switch Pro controller is opened.
+pub const HINT_JOYSTICK_HIDAPI_SWITCH_HOME_LED: &cstr = "SDL_JOYSTICK_HIDAPI_SWITCH_HOME_LED"
+
+/// A variable controlling whether the player LEDs should be lit to indicate which player is
+/// associated with a Nintendo Switch controller.
+pub const HINT_JOYSTICK_HIDAPI_SWITCH_PLAYER_LED: &cstr = "SDL_JOYSTICK_HIDAPI_SWITCH_PLAYER_LED"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo Switch 2 controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_SWITCH2: &cstr = "SDL_JOYSTICK_HIDAPI_SWITCH2"
+
+/// A variable controlling whether Nintendo Switch Joy-Con controllers will be in vertical
+/// mode when using the HIDAPI driver.
+pub const HINT_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS: &cstr = "SDL_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS"
+
+/// A variable controlling whether the HIDAPI driver for Nintendo Wii and Wii U controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_WII: &cstr = "SDL_JOYSTICK_HIDAPI_WII"
+
+/// A variable controlling whether the player LEDs should be lit to indicate which player is
+/// associated with a Wii controller.
+pub const HINT_JOYSTICK_HIDAPI_WII_PLAYER_LED: &cstr = "SDL_JOYSTICK_HIDAPI_WII_PLAYER_LED"
+
+/// A variable controlling whether the HIDAPI driver for XBox controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_XBOX: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX"
+
+/// A variable controlling whether the HIDAPI driver for XBox 360 controllers should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_XBOX_360: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX_360"
+
+/// A variable controlling whether the player LEDs should be lit to indicate which player is
+/// associated with an Xbox 360 controller.
+pub const HINT_JOYSTICK_HIDAPI_XBOX_360_PLAYER_LED: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX_360_PLAYER_LED"
+
+/// A variable controlling whether the HIDAPI driver for XBox 360 wireless controllers
+/// should be used.
+pub const HINT_JOYSTICK_HIDAPI_XBOX_360_WIRELESS: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX_360_WIRELESS"
+
+/// A variable controlling whether the HIDAPI driver for XBox One controllers should be
+/// used.
+pub const HINT_JOYSTICK_HIDAPI_XBOX_ONE: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX_ONE"
+
+/// A variable controlling whether the Home button LED should be turned on when an Xbox One
+/// controller is opened.
+pub const HINT_JOYSTICK_HIDAPI_XBOX_ONE_HOME_LED: &cstr = "SDL_JOYSTICK_HIDAPI_XBOX_ONE_HOME_LED"
+
+/// A variable controlling whether the new HIDAPI driver for wired Xbox One (GIP)
+/// controllers should be used.
+pub const HINT_JOYSTICK_HIDAPI_GIP: &cstr = "SDL_JOYSTICK_HIDAPI_GIP"
+
+/// A variable controlling whether the new HIDAPI driver for wired Xbox One (GIP)
+/// controllers should reset the controller if it can't get the metadata from the
+/// controller.
+pub const HINT_JOYSTICK_HIDAPI_GIP_RESET_FOR_METADATA: &cstr = "SDL_JOYSTICK_HIDAPI_GIP_RESET_FOR_METADATA"
+
+/// A variable controlling whether IOKit should be used for controller handling.
+pub const HINT_JOYSTICK_IOKIT: &cstr = "SDL_JOYSTICK_IOKIT"
+
+/// A variable controlling whether to use the classic /dev/input/js* joystick interface or
+/// the newer /dev/input/event* joystick interface on Linux.
+pub const HINT_JOYSTICK_LINUX_CLASSIC: &cstr = "SDL_JOYSTICK_LINUX_CLASSIC"
+
+/// A variable controlling whether joysticks on Linux adhere to their HID-defined deadzones
+/// or return unfiltered values.
+pub const HINT_JOYSTICK_LINUX_DEADZONES: &cstr = "SDL_JOYSTICK_LINUX_DEADZONES"
+
+/// A variable controlling whether joysticks on Linux will always treat 'hat' axis inputs
+/// (ABS_HAT0X - ABS_HAT3Y) as 8-way digital hats without checking whether they may be
+/// analog.
+pub const HINT_JOYSTICK_LINUX_DIGITAL_HATS: &cstr = "SDL_JOYSTICK_LINUX_DIGITAL_HATS"
+
+/// A variable controlling whether digital hats on Linux will apply deadzones to their
+/// underlying input axes or use unfiltered values.
+pub const HINT_JOYSTICK_LINUX_HAT_DEADZONES: &cstr = "SDL_JOYSTICK_LINUX_HAT_DEADZONES"
+
+/// A variable controlling whether GCController should be used for controller handling.
+pub const HINT_JOYSTICK_MFI: &cstr = "SDL_JOYSTICK_MFI"
+
+/// A variable controlling whether the RAWINPUT joystick drivers should be used for better
+/// handling XInput-capable devices.
+pub const HINT_JOYSTICK_RAWINPUT: &cstr = "SDL_JOYSTICK_RAWINPUT"
+
+/// A variable controlling whether the RAWINPUT driver should pull correlated data from
+/// XInput.
+pub const HINT_JOYSTICK_RAWINPUT_CORRELATE_XINPUT: &cstr = "SDL_JOYSTICK_RAWINPUT_CORRELATE_XINPUT"
+
+/// A variable controlling whether the ROG Chakram mice should show up as joysticks.
+pub const HINT_JOYSTICK_ROG_CHAKRAM: &cstr = "SDL_JOYSTICK_ROG_CHAKRAM"
+
+/// A variable controlling whether a separate thread should be used for handling joystick
+/// detection and raw input messages on Windows.
+pub const HINT_JOYSTICK_THREAD: &cstr = "SDL_JOYSTICK_THREAD"
+
+/// A variable containing a list of throttle style controllers.
+pub const HINT_JOYSTICK_THROTTLE_DEVICES: &cstr = "SDL_JOYSTICK_THROTTLE_DEVICES"
+
+/// A variable containing a list of devices that are not throttle style controllers.
+pub const HINT_JOYSTICK_THROTTLE_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_THROTTLE_DEVICES_EXCLUDED"
+
+/// A variable controlling whether Windows.Gaming.Input should be used for controller
+/// handling.
+pub const HINT_JOYSTICK_WGI: &cstr = "SDL_JOYSTICK_WGI"
+
+/// A variable containing a list of wheel style controllers.
+pub const HINT_JOYSTICK_WHEEL_DEVICES: &cstr = "SDL_JOYSTICK_WHEEL_DEVICES"
+
+/// A variable containing a list of devices that are not wheel style controllers.
+pub const HINT_JOYSTICK_WHEEL_DEVICES_EXCLUDED: &cstr = "SDL_JOYSTICK_WHEEL_DEVICES_EXCLUDED"
+
+/// A variable containing a list of devices known to have all axes centered at zero.
+pub const HINT_JOYSTICK_ZERO_CENTERED_DEVICES: &cstr = "SDL_JOYSTICK_ZERO_CENTERED_DEVICES"
+
+/// A variable containing a list of devices and their desired number of haptic (force
+/// feedback) enabled axis.
+pub const HINT_JOYSTICK_HAPTIC_AXES: &cstr = "SDL_JOYSTICK_HAPTIC_AXES"
+
+/// A variable that controls keycode representation in keyboard events.
+pub const HINT_KEYCODE_OPTIONS: &cstr = "SDL_KEYCODE_OPTIONS"
+
+/// A variable that controls what KMSDRM device to use.
+pub const HINT_KMSDRM_DEVICE_INDEX: &cstr = "SDL_KMSDRM_DEVICE_INDEX"
+
+/// A variable that controls whether SDL requires DRM master access in order to initialize
+/// the KMSDRM video backend.
+pub const HINT_KMSDRM_REQUIRE_DRM_MASTER: &cstr = "SDL_KMSDRM_REQUIRE_DRM_MASTER"
+
+/// A variable that controls whether KMSDRM will use "atomic" functionality.
+pub const HINT_KMSDRM_ATOMIC: &cstr = "SDL_KMSDRM_ATOMIC"
+
+/// A variable controlling the default SDL log levels.
+pub const HINT_LOGGING: &cstr = "SDL_LOGGING"
+
+/// A variable controlling whether to force the application to become the foreground process
+/// when launched on macOS.
+pub const HINT_MAC_BACKGROUND_APP: &cstr = "SDL_MAC_BACKGROUND_APP"
+
+/// A variable that determines whether Ctrl+Click should generate a right-click event on
+/// macOS.
+pub const HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK: &cstr = "SDL_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK"
+
+/// A variable controlling whether dispatching OpenGL context updates should block the
+/// dispatching thread until the main thread finishes processing on macOS.
+pub const HINT_MAC_OPENGL_ASYNC_DISPATCH: &cstr = "SDL_MAC_OPENGL_ASYNC_DISPATCH"
+
+/// A variable controlling whether the Option key on macOS should be remapped to act as the
+/// Alt key.
+pub const HINT_MAC_OPTION_AS_ALT: &cstr = "SDL_MAC_OPTION_AS_ALT"
+
+/// A variable controlling whether SDL_EVENT_MOUSE_WHEEL event values will have momentum on
+/// macOS.
+pub const HINT_MAC_SCROLL_MOMENTUM: &cstr = "SDL_MAC_SCROLL_MOMENTUM"
+
+/// A variable controlling whether holding down a key will repeat the pressed key or open
+/// the accents menu on macOS.
+pub const HINT_MAC_PRESS_AND_HOLD: &cstr = "SDL_MAC_PRESS_AND_HOLD"
+
+/// Request SDL_AppIterate() be called at a specific rate.
+pub const HINT_MAIN_CALLBACK_RATE: &cstr = "SDL_MAIN_CALLBACK_RATE"
+
+/// A variable controlling whether the mouse is captured while mouse buttons are pressed.
+pub const HINT_MOUSE_AUTO_CAPTURE: &cstr = "SDL_MOUSE_AUTO_CAPTURE"
+
+/// A variable setting the double click radius, in pixels.
+pub const HINT_MOUSE_DOUBLE_CLICK_RADIUS: &cstr = "SDL_MOUSE_DOUBLE_CLICK_RADIUS"
+
+/// A variable setting the double click time, in milliseconds.
+pub const HINT_MOUSE_DOUBLE_CLICK_TIME: &cstr = "SDL_MOUSE_DOUBLE_CLICK_TIME"
+
+/// A variable setting which system cursor to use as the default cursor.
+pub const HINT_MOUSE_DEFAULT_SYSTEM_CURSOR: &cstr = "SDL_MOUSE_DEFAULT_SYSTEM_CURSOR"
+
+/// A variable setting whether we should scale cursors by the current display scale.
+pub const HINT_MOUSE_DPI_SCALE_CURSORS: &cstr = "SDL_MOUSE_DPI_SCALE_CURSORS"
+
+/// A variable controlling whether warping a hidden mouse cursor will activate relative
+/// mouse mode.
+pub const HINT_MOUSE_EMULATE_WARP_WITH_RELATIVE: &cstr = "SDL_MOUSE_EMULATE_WARP_WITH_RELATIVE"
+
+/// Allow mouse click events when clicking to focus an SDL window.
+pub const HINT_MOUSE_FOCUS_CLICKTHROUGH: &cstr = "SDL_MOUSE_FOCUS_CLICKTHROUGH"
+
+/// A variable setting the speed scale for mouse motion, in floating point, when the mouse
+/// is not in relative mode.
+pub const HINT_MOUSE_NORMAL_SPEED_SCALE: &cstr = "SDL_MOUSE_NORMAL_SPEED_SCALE"
+
+/// A variable controlling whether relative mouse mode constrains the mouse to the center of
+/// the window.
+pub const HINT_MOUSE_RELATIVE_MODE_CENTER: &cstr = "SDL_MOUSE_RELATIVE_MODE_CENTER"
+
+/// A variable setting the scale for mouse motion, in floating point, when the mouse is in
+/// relative mode.
+pub const HINT_MOUSE_RELATIVE_SPEED_SCALE: &cstr = "SDL_MOUSE_RELATIVE_SPEED_SCALE"
+
+/// A variable controlling whether the system mouse acceleration curve is used for relative
+/// mouse motion.
+pub const HINT_MOUSE_RELATIVE_SYSTEM_SCALE: &cstr = "SDL_MOUSE_RELATIVE_SYSTEM_SCALE"
+
+/// A variable controlling whether a motion event should be generated for mouse warping in
+/// relative mode.
+pub const HINT_MOUSE_RELATIVE_WARP_MOTION: &cstr = "SDL_MOUSE_RELATIVE_WARP_MOTION"
+
+/// A variable controlling whether the hardware cursor stays visible when relative mode is
+/// active.
+pub const HINT_MOUSE_RELATIVE_CURSOR_VISIBLE: &cstr = "SDL_MOUSE_RELATIVE_CURSOR_VISIBLE"
+
+/// A variable controlling whether mouse events should generate synthetic touch events.
+pub const HINT_MOUSE_TOUCH_EVENTS: &cstr = "SDL_MOUSE_TOUCH_EVENTS"
+
+/// A variable controlling whether the keyboard should be muted on the console.
+pub const HINT_MUTE_CONSOLE_KEYBOARD: &cstr = "SDL_MUTE_CONSOLE_KEYBOARD"
+
+/// Tell SDL not to catch the SIGINT or SIGTERM signals on POSIX platforms.
+pub const HINT_NO_SIGNAL_HANDLERS: &cstr = "SDL_NO_SIGNAL_HANDLERS"
+
+/// Specify the OpenGL library to load.
+pub const HINT_OPENGL_LIBRARY: &cstr = "SDL_OPENGL_LIBRARY"
+
+/// Specify the EGL library to load.
+pub const HINT_EGL_LIBRARY: &cstr = "SDL_EGL_LIBRARY"
+
+/// A variable controlling what driver to use for OpenGL ES contexts.
+pub const HINT_OPENGL_ES_DRIVER: &cstr = "SDL_OPENGL_ES_DRIVER"
+
+/// A variable controlling whether to force an sRGB-capable OpenGL context.
+pub const HINT_OPENGL_FORCE_SRGB_FRAMEBUFFER: &cstr = "SDL_OPENGL_FORCE_SRGB_FRAMEBUFFER"
+
+/// Mechanism to specify openvr_api library location
+pub const HINT_OPENVR_LIBRARY: &cstr = "SDL_OPENVR_LIBRARY"
+
+/// A variable controlling which orientations are allowed on iOS/Android.
+pub const HINT_ORIENTATIONS: &cstr = "SDL_ORIENTATIONS"
+
+/// A variable controlling the use of a sentinel event when polling the event queue.
+pub const HINT_POLL_SENTINEL: &cstr = "SDL_POLL_SENTINEL"
+
+/// Override for SDL_GetPreferredLocales().
+pub const HINT_PREFERRED_LOCALES: &cstr = "SDL_PREFERRED_LOCALES"
+
+/// A variable that decides whether to send SDL_EVENT_QUIT when closing the last window.
+pub const HINT_QUIT_ON_LAST_WINDOW_CLOSE: &cstr = "SDL_QUIT_ON_LAST_WINDOW_CLOSE"
+
+/// A variable controlling whether the Direct3D device is initialized for thread-safe
+/// operations.
+pub const HINT_RENDER_DIRECT3D_THREADSAFE: &cstr = "SDL_RENDER_DIRECT3D_THREADSAFE"
+
+/// A variable controlling whether to enable Direct3D 11+'s Debug Layer.
+pub const HINT_RENDER_DIRECT3D11_DEBUG: &cstr = "SDL_RENDER_DIRECT3D11_DEBUG"
+
+/// A variable controlling whether to use the Direct3D 11 WARP software rasterizer.
+pub const HINT_RENDER_DIRECT3D11_WARP: &cstr = "SDL_RENDER_DIRECT3D11_WARP"
+
+/// A variable controlling whether to enable Vulkan Validation Layers.
+pub const HINT_RENDER_VULKAN_DEBUG: &cstr = "SDL_RENDER_VULKAN_DEBUG"
+
+/// A variable controlling whether to create the GPU device in debug mode.
+pub const HINT_RENDER_GPU_DEBUG: &cstr = "SDL_RENDER_GPU_DEBUG"
+
+/// A variable controlling whether to prefer a low-power GPU on multi-GPU systems.
+pub const HINT_RENDER_GPU_LOW_POWER: &cstr = "SDL_RENDER_GPU_LOW_POWER"
+
+/// A variable specifying which render driver to use.
+pub const HINT_RENDER_DRIVER: &cstr = "SDL_RENDER_DRIVER"
+
+/// A variable controlling how the 2D render API renders lines.
+pub const HINT_RENDER_LINE_METHOD: &cstr = "SDL_RENDER_LINE_METHOD"
+
+/// A variable controlling whether the Metal render driver select low power device over
+/// default one.
+pub const HINT_RENDER_METAL_PREFER_LOW_POWER_DEVICE: &cstr = "SDL_RENDER_METAL_PREFER_LOW_POWER_DEVICE"
+
+/// A variable controlling whether updates to the SDL screen surface should be synchronized
+/// with the vertical refresh, to avoid tearing.
+pub const HINT_RENDER_VSYNC: &cstr = "SDL_RENDER_VSYNC"
+
+/// A variable to control whether the return key on the soft keyboard should hide the soft
+/// keyboard on Android and iOS.
+pub const HINT_RETURN_KEY_HIDES_IME: &cstr = "SDL_RETURN_KEY_HIDES_IME"
+
+/// A variable containing a list of ROG gamepad capable mice.
+pub const HINT_ROG_GAMEPAD_MICE: &cstr = "SDL_ROG_GAMEPAD_MICE"
+
+/// A variable containing a list of devices that are not ROG gamepad capable mice.
+pub const HINT_ROG_GAMEPAD_MICE_EXCLUDED: &cstr = "SDL_ROG_GAMEPAD_MICE_EXCLUDED"
+
+/// A variable controlling the width of the PS2's framebuffer in pixels.
+pub const HINT_PS2_GS_WIDTH: &cstr = "SDL_PS2_GS_WIDTH"
+
+/// A variable controlling the height of the PS2's framebuffer in pixels.
+pub const HINT_PS2_GS_HEIGHT: &cstr = "SDL_PS2_GS_HEIGHT"
+
+/// A variable controlling whether the signal is interlaced or progressive.
+pub const HINT_PS2_GS_PROGRESSIVE: &cstr = "SDL_PS2_GS_PROGRESSIVE"
+
+/// A variable controlling the video mode of the console.
+pub const HINT_PS2_GS_MODE: &cstr = "SDL_PS2_GS_MODE"
+
+/// A variable controlling which Dispmanx layer to use on a Raspberry PI.
+pub const HINT_RPI_VIDEO_LAYER: &cstr = "SDL_RPI_VIDEO_LAYER"
+
+/// Specify an "activity name" for screensaver inhibition.
+pub const HINT_SCREENSAVER_INHIBIT_ACTIVITY_NAME: &cstr = "SDL_SCREENSAVER_INHIBIT_ACTIVITY_NAME"
+
+/// A variable controlling whether SDL calls dbus_shutdown() on quit.
+pub const HINT_SHUTDOWN_DBUS_ON_QUIT: &cstr = "SDL_SHUTDOWN_DBUS_ON_QUIT"
+
+/// A variable that specifies a backend to use for title storage.
+pub const HINT_STORAGE_TITLE_DRIVER: &cstr = "SDL_STORAGE_TITLE_DRIVER"
+
+/// A variable that specifies a backend to use for user storage.
+pub const HINT_STORAGE_USER_DRIVER: &cstr = "SDL_STORAGE_USER_DRIVER"
+
+/// Specifies whether SDL_THREAD_PRIORITY_TIME_CRITICAL should be treated as realtime.
+pub const HINT_THREAD_FORCE_REALTIME_TIME_CRITICAL: &cstr = "SDL_THREAD_FORCE_REALTIME_TIME_CRITICAL"
+
+/// A string specifying additional information to use with SDL_SetCurrentThreadPriority.
+pub const HINT_THREAD_PRIORITY_POLICY: &cstr = "SDL_THREAD_PRIORITY_POLICY"
+
+/// A variable that controls the timer resolution, in milliseconds.
+pub const HINT_TIMER_RESOLUTION: &cstr = "SDL_TIMER_RESOLUTION"
+
+/// A variable controlling whether touch events should generate synthetic mouse events.
+pub const HINT_TOUCH_MOUSE_EVENTS: &cstr = "SDL_TOUCH_MOUSE_EVENTS"
+
+/// A variable controlling whether trackpads should be treated as touch devices.
+pub const HINT_TRACKPAD_IS_TOUCH_ONLY: &cstr = "SDL_TRACKPAD_IS_TOUCH_ONLY"
+
+/// A variable controlling whether the Android / tvOS remotes should be listed as joystick
+/// devices, instead of sending keyboard events.
+pub const HINT_TV_REMOTE_AS_JOYSTICK: &cstr = "SDL_TV_REMOTE_AS_JOYSTICK"
+
+/// A variable controlling whether the screensaver is enabled.
+pub const HINT_VIDEO_ALLOW_SCREENSAVER: &cstr = "SDL_VIDEO_ALLOW_SCREENSAVER"
+
+/// A comma separated list containing the names of the displays that SDL should sort to the
+/// front of the display list.
+pub const HINT_VIDEO_DISPLAY_PRIORITY: &cstr = "SDL_VIDEO_DISPLAY_PRIORITY"
+
+/// Tell the video driver that we only want a double buffer.
+pub const HINT_VIDEO_DOUBLE_BUFFER: &cstr = "SDL_VIDEO_DOUBLE_BUFFER"
+
+/// A variable that specifies a video backend to use.
+pub const HINT_VIDEO_DRIVER: &cstr = "SDL_VIDEO_DRIVER"
+
+/// A variable controlling whether the dummy video driver saves output frames.
+pub const HINT_VIDEO_DUMMY_SAVE_FRAMES: &cstr = "SDL_VIDEO_DUMMY_SAVE_FRAMES"
+
+/// If eglGetPlatformDisplay fails, fall back to calling eglGetDisplay.
+pub const HINT_VIDEO_EGL_ALLOW_GETDISPLAY_FALLBACK: &cstr = "SDL_VIDEO_EGL_ALLOW_GETDISPLAY_FALLBACK"
+
+/// A variable controlling whether the OpenGL context should be created with EGL.
+pub const HINT_VIDEO_FORCE_EGL: &cstr = "SDL_VIDEO_FORCE_EGL"
+
+/// A variable that specifies the policy for fullscreen Spaces on macOS.
+pub const HINT_VIDEO_MAC_FULLSCREEN_SPACES: &cstr = "SDL_VIDEO_MAC_FULLSCREEN_SPACES"
+
+/// A variable that specifies the menu visibility when a window is fullscreen in Spaces on
+/// macOS.
+pub const HINT_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY: &cstr = "SDL_VIDEO_MAC_FULLSCREEN_MENU_VISIBILITY"
+
+/// A variable indicating whether the metal layer drawable size should be updated for the
+/// SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED event on macOS.
+pub const HINT_VIDEO_METAL_AUTO_RESIZE_DRAWABLE: &cstr = "SDL_VIDEO_METAL_AUTO_RESIZE_DRAWABLE"
+
+/// A variable controlling whether SDL will attempt to automatically set the destination
+/// display to a mode most closely matching that of the previous display if an exclusive
+/// fullscreen window is moved onto it.
+pub const HINT_VIDEO_MATCH_EXCLUSIVE_MODE_ON_MOVE: &cstr = "SDL_VIDEO_MATCH_EXCLUSIVE_MODE_ON_MOVE"
+
+/// A variable controlling whether fullscreen windows are minimized when they lose focus.
+pub const HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS: &cstr = "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS"
+
+/// A variable controlling whether the offscreen video driver saves output frames.
+pub const HINT_VIDEO_OFFSCREEN_SAVE_FRAMES: &cstr = "SDL_VIDEO_OFFSCREEN_SAVE_FRAMES"
+
+/// A variable controlling whether all window operations will block until complete.
+pub const HINT_VIDEO_SYNC_WINDOW_OPERATIONS: &cstr = "SDL_VIDEO_SYNC_WINDOW_OPERATIONS"
+
+/// A variable controlling whether the libdecor Wayland backend is allowed to be used.
+pub const HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR: &cstr = "SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR"
+
+/// A variable controlling whether video mode emulation is enabled under Wayland.
+pub const HINT_VIDEO_WAYLAND_MODE_EMULATION: &cstr = "SDL_VIDEO_WAYLAND_MODE_EMULATION"
+
+/// A variable controlling how modes with a non-native aspect ratio are displayed under
+/// Wayland.
+pub const HINT_VIDEO_WAYLAND_MODE_SCALING: &cstr = "SDL_VIDEO_WAYLAND_MODE_SCALING"
+
+/// A variable controlling whether the libdecor Wayland backend is preferred over native
+/// decorations.
+pub const HINT_VIDEO_WAYLAND_PREFER_LIBDECOR: &cstr = "SDL_VIDEO_WAYLAND_PREFER_LIBDECOR"
+
+/// A variable forcing non-DPI-aware Wayland windows to output at 1:1 scaling.
+pub const HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY: &cstr = "SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY"
+
+/// A variable specifying which shader compiler to preload when using the Chrome ANGLE
+/// binaries.
+pub const HINT_VIDEO_WIN_D3DCOMPILER: &cstr = "SDL_VIDEO_WIN_D3DCOMPILER"
+
+/// A variable controlling whether the X Synchronization Extension is enabled.
+pub const HINT_VIDEO_X11_ENABLE_XSYNC_EXT: &cstr = "SDL_VIDEO_X11_ENABLE_XSYNC_EXT"
+
+/// A variable controlling whether SDL should call XSelectInput() to enable input events on
+/// X11 windows wrapped by SDL windows.
+pub const HINT_VIDEO_X11_EXTERNAL_WINDOW_INPUT: &cstr = "SDL_VIDEO_X11_EXTERNAL_WINDOW_INPUT"
+
+/// A variable controlling whether the X11 _NET_WM_BYPASS_COMPOSITOR hint should be used.
+pub const HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR: &cstr = "SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR"
+
+/// A variable controlling whether the X11 _NET_WM_PING protocol should be supported.
+pub const HINT_VIDEO_X11_NET_WM_PING: &cstr = "SDL_VIDEO_X11_NET_WM_PING"
+
+/// A variable controlling whether SDL uses DirectColor visuals.
+pub const HINT_VIDEO_X11_NODIRECTCOLOR: &cstr = "SDL_VIDEO_X11_NODIRECTCOLOR"
+
+/// A variable forcing the content scaling factor for X11 displays.
+pub const HINT_VIDEO_X11_SCALING_FACTOR: &cstr = "SDL_VIDEO_X11_SCALING_FACTOR"
+
+/// A variable forcing the visual ID used for X11 display modes.
+pub const HINT_VIDEO_X11_VISUALID: &cstr = "SDL_VIDEO_X11_VISUALID"
+
+/// A variable forcing the visual ID chosen for new X11 windows.
+pub const HINT_VIDEO_X11_WINDOW_VISUALID: &cstr = "SDL_VIDEO_X11_WINDOW_VISUALID"
+
+/// A variable controlling whether the X11 XRandR extension should be used.
+pub const HINT_VIDEO_X11_XRANDR: &cstr = "SDL_VIDEO_X11_XRANDR"
+
+/// A variable controlling whether touch should be enabled on the back panel of the
+/// PlayStation Vita.
+pub const HINT_VITA_ENABLE_BACK_TOUCH: &cstr = "SDL_VITA_ENABLE_BACK_TOUCH"
+
+/// A variable controlling whether touch should be enabled on the front panel of the
+/// PlayStation Vita.
+pub const HINT_VITA_ENABLE_FRONT_TOUCH: &cstr = "SDL_VITA_ENABLE_FRONT_TOUCH"
+
+/// A variable controlling the module path on the PlayStation Vita.
+pub const HINT_VITA_MODULE_PATH: &cstr = "SDL_VITA_MODULE_PATH"
+
+/// A variable controlling whether to perform PVR initialization on the PlayStation Vita.
+pub const HINT_VITA_PVR_INIT: &cstr = "SDL_VITA_PVR_INIT"
+
+/// A variable overriding the resolution reported on the PlayStation Vita.
+pub const HINT_VITA_RESOLUTION: &cstr = "SDL_VITA_RESOLUTION"
+
+/// A variable controlling whether OpenGL should be used instead of OpenGL ES on the
+/// PlayStation Vita.
+pub const HINT_VITA_PVR_OPENGL: &cstr = "SDL_VITA_PVR_OPENGL"
+
+/// A variable controlling which touchpad should generate synthetic mouse events.
+pub const HINT_VITA_TOUCH_MOUSE_DEVICE: &cstr = "SDL_VITA_TOUCH_MOUSE_DEVICE"
+
+/// A variable overriding the display index used in SDL_Vulkan_CreateSurface()
+pub const HINT_VULKAN_DISPLAY: &cstr = "SDL_VULKAN_DISPLAY"
+
+/// Specify the Vulkan library to load.
+pub const HINT_VULKAN_LIBRARY: &cstr = "SDL_VULKAN_LIBRARY"
+
+/// A variable controlling how the fact chunk affects the loading of a WAVE file.
+pub const HINT_WAVE_FACT_CHUNK: &cstr = "SDL_WAVE_FACT_CHUNK"
+
+/// A variable controlling the maximum number of chunks in a WAVE file.
+pub const HINT_WAVE_CHUNK_LIMIT: &cstr = "SDL_WAVE_CHUNK_LIMIT"
+
+/// A variable controlling how the size of the RIFF chunk affects the loading of a WAVE
+/// file.
+pub const HINT_WAVE_RIFF_CHUNK_SIZE: &cstr = "SDL_WAVE_RIFF_CHUNK_SIZE"
+
+/// A variable controlling how a truncated WAVE file is handled.
+pub const HINT_WAVE_TRUNCATION: &cstr = "SDL_WAVE_TRUNCATION"
+
+/// A variable controlling whether the window is activated when the SDL_RaiseWindow function
+/// is called.
+pub const HINT_WINDOW_ACTIVATE_WHEN_RAISED: &cstr = "SDL_WINDOW_ACTIVATE_WHEN_RAISED"
+
+/// A variable controlling whether the window is activated when the SDL_ShowWindow function
+/// is called.
+pub const HINT_WINDOW_ACTIVATE_WHEN_SHOWN: &cstr = "SDL_WINDOW_ACTIVATE_WHEN_SHOWN"
+
+/// If set to "0" then never set the top-most flag on an SDL Window even if the application
+/// requests it.
+pub const HINT_WINDOW_ALLOW_TOPMOST: &cstr = "SDL_WINDOW_ALLOW_TOPMOST"
+
+/// A variable controlling whether the window frame and title bar are interactive when the
+/// cursor is hidden.
+pub const HINT_WINDOW_FRAME_USABLE_WHILE_CURSOR_HIDDEN: &cstr = "SDL_WINDOW_FRAME_USABLE_WHILE_CURSOR_HIDDEN"
+
+/// A variable controlling whether SDL generates window-close events for Alt+F4 on Windows.
+pub const HINT_WINDOWS_CLOSE_ON_ALT_F4: &cstr = "SDL_WINDOWS_CLOSE_ON_ALT_F4"
+
+/// A variable controlling whether menus can be opened with their keyboard shortcut
+/// (Alt+mnemonic).
+pub const HINT_WINDOWS_ENABLE_MENU_MNEMONICS: &cstr = "SDL_WINDOWS_ENABLE_MENU_MNEMONICS"
+
+/// A variable controlling whether the windows message loop is processed by SDL.
+pub const HINT_WINDOWS_ENABLE_MESSAGELOOP: &cstr = "SDL_WINDOWS_ENABLE_MESSAGELOOP"
+
+/// A variable controlling whether GameInput is used for raw keyboard and mouse on Windows.
+pub const HINT_WINDOWS_GAMEINPUT: &cstr = "SDL_WINDOWS_GAMEINPUT"
+
+/// A variable controlling whether raw keyboard events are used on Windows.
+pub const HINT_WINDOWS_RAW_KEYBOARD: &cstr = "SDL_WINDOWS_RAW_KEYBOARD"
+
+/// A variable controlling whether or not the RIDEV_NOHOTKEYS flag is set when enabling
+/// Windows raw keyboard events.
+pub const HINT_WINDOWS_RAW_KEYBOARD_EXCLUDE_HOTKEYS: &cstr = "SDL_WINDOWS_RAW_KEYBOARD_EXCLUDE_HOTKEYS"
+
+/// A variable controlling whether the RIDEV_INPUTSINK flag is set when enabling Windows raw
+/// keyboard events.
+pub const HINT_WINDOWS_RAW_KEYBOARD_INPUTSINK: &cstr = "SDL_WINDOWS_RAW_KEYBOARD_INPUTSINK"
+
+/// A variable controlling whether SDL uses Kernel Semaphores on Windows.
+pub const HINT_WINDOWS_FORCE_SEMAPHORE_KERNEL: &cstr = "SDL_WINDOWS_FORCE_SEMAPHORE_KERNEL"
+
+/// A variable to specify custom icon resource id from RC file on Windows platform.
+pub const HINT_WINDOWS_INTRESOURCE_ICON: &cstr = "SDL_WINDOWS_INTRESOURCE_ICON"
+
+/// A variable to specify custom icon resource id from RC file on Windows platform.
+pub const HINT_WINDOWS_INTRESOURCE_ICON_SMALL: &cstr = "SDL_WINDOWS_INTRESOURCE_ICON_SMALL"
+
+/// A variable controlling whether SDL uses the D3D9Ex API introduced in Windows Vista,
+/// instead of normal D3D9.
+pub const HINT_WINDOWS_USE_D3D9EX: &cstr = "SDL_WINDOWS_USE_D3D9EX"
+
+/// A variable controlling whether SDL will clear the window contents when the WM_ERASEBKGND
+/// message is received.
+pub const HINT_WINDOWS_ERASE_BACKGROUND_MODE: &cstr = "SDL_WINDOWS_ERASE_BACKGROUND_MODE"
+
+/// A variable controlling whether X11 windows are marked as override-redirect.
+pub const HINT_X11_FORCE_OVERRIDE_REDIRECT: &cstr = "SDL_X11_FORCE_OVERRIDE_REDIRECT"
+
+/// A variable specifying the type of an X11 window.
+pub const HINT_X11_WINDOW_TYPE: &cstr = "SDL_X11_WINDOW_TYPE"
+
+/// Specify the XCB library to load for the X11 driver.
+pub const HINT_X11_XCB_LIBRARY: &cstr = "SDL_X11_XCB_LIBRARY"
+
+/// A variable controlling whether XInput should be used for controller handling.
+pub const HINT_XINPUT_ENABLED: &cstr = "SDL_XINPUT_ENABLED"
+
+/// A variable controlling response to SDL_assert failures.
+pub const HINT_ASSERT: &cstr = "SDL_ASSERT"
+
+/// A variable controlling whether pen events should generate synthetic mouse events.
+pub const HINT_PEN_MOUSE_EVENTS: &cstr = "SDL_PEN_MOUSE_EVENTS"
+
+/// A variable controlling whether pen events should generate synthetic touch events.
+pub const HINT_PEN_TOUCH_EVENTS: &cstr = "SDL_PEN_TOUCH_EVENTS"

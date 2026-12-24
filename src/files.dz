@@ -1,0 +1,354 @@
+// The file system: the folders a program keeps its files in, and what is done to a path; and
+// `Storage`, SDL's way to a program's own files that works on consoles and phones too.
+//
+// Paths are UTF-8, with `/` between folders on every system.
+//
+// Not bound: `SDL_EnumerateDirectory`, `SDL_EnumerateStorageDirectory`: SDL calls a function
+// for each name; `glob_directory` and `Storage::glob` give them as a list.
+// Not bound: `SDL_OpenStorage`: a storage of the program's own functions, which SDL calls with
+// a pointer it keeps.
+
+/// Get the directory where the application was run from.
+///
+/// The library's `SDL_GetBasePath`: `const char *SDL_GetBasePath(void)`.
+/// It ends with the system's separator. `none` where the system cannot say.
+#[main_thread]
+pub fn get_base_path() -> String? {
+    return text_or_none(native::SDL_GetBasePath())
+}
+
+/// Get the user-and-app-specific path where files can be written.
+///
+/// The library's `SDL_GetPrefPath`: `char *SDL_GetPrefPath(const char *org, const char *app)`.
+/// It ends with the system's separator, and SDL makes the folder if it is not there.
+#[main_thread]
+pub fn get_pref_path(org: &cstr, app: &cstr) !-> String {
+    return take_text(native::SDL_GetPrefPath(org, app)) or {
+        return error("SDL_GetPrefPath: {}", get_error())
+    }
+}
+
+/// Finds the most suitable user folder for a specific purpose.
+///
+/// The library's `SDL_GetUserFolder`: `const char *SDL_GetUserFolder(SDL_Folder folder)`.
+/// SDL's error for a folder the system does not have.
+#[main_thread]
+pub fn get_user_folder(folder: Folder) !-> String {
+    return text_or_none(native::SDL_GetUserFolder(folder_to_c(folder))) or {
+        return error("SDL_GetUserFolder: {}", get_error())
+    }
+}
+
+/// Get what the system believes is the "current working directory.".
+///
+/// The library's `SDL_GetCurrentDirectory`: `char *SDL_GetCurrentDirectory(void)`.
+#[main_thread]
+pub fn get_current_directory() !-> String {
+    return take_text(native::SDL_GetCurrentDirectory()) or {
+        return error("SDL_GetCurrentDirectory: {}", get_error())
+    }
+}
+
+/// Create a directory, and any missing parent directories.
+///
+/// The library's `SDL_CreateDirectory`: `bool SDL_CreateDirectory(const char *path)`.
+/// One that is there already is no error.
+#[main_thread]
+pub fn create_directory(path: &cstr) !-> void {
+    if !native::SDL_CreateDirectory(path) {
+        return error("SDL_CreateDirectory: {}", get_error())
+    }
+}
+
+/// Remove a file or an empty directory.
+///
+/// The library's `SDL_RemovePath`: `bool SDL_RemovePath(const char *path)`.
+/// A folder must be empty. Nothing at `path` is no error.
+#[main_thread]
+pub fn remove_path(path: &cstr) !-> void {
+    if !native::SDL_RemovePath(path) {
+        return error("SDL_RemovePath: {}", get_error())
+    }
+}
+
+/// Rename a file or directory.
+///
+/// The library's `SDL_RenamePath`: `bool SDL_RenamePath(const char *oldpath, const char *newpath)`.
+/// A file at `to` is written over.
+#[main_thread]
+pub fn rename_path(from: &cstr, to: &cstr) !-> void {
+    if !native::SDL_RenamePath(from, to) {
+        return error("SDL_RenamePath: {}", get_error())
+    }
+}
+
+/// Copy a file.
+///
+/// The library's `SDL_CopyFile`: `bool SDL_CopyFile(const char *oldpath, const char *newpath)`.
+/// A file at `to` is written over.
+#[main_thread]
+pub fn copy_file(from: &cstr, to: &cstr) !-> void {
+    if !native::SDL_CopyFile(from, to) {
+        return error("SDL_CopyFile: {}", get_error())
+    }
+}
+
+/// The library's `SDL_PathInfo`: what is at a path. The times are `get_current_time`'s, 0 where
+/// the system does not say.
+pub struct PathInfo {
+    pub kind:        PathType
+    pub size:        u64
+    pub create_time: i64
+    pub modify_time: i64
+    pub access_time: i64
+}
+
+fn no_path_info() -> native::SDL_PathInfo {
+    return native::SDL_PathInfo{ type: .SDL_PATHTYPE_NONE, size: 0, create_time: 0, modify_time: 0, access_time: 0 }
+}
+
+fn path_info_from_c(c: native::SDL_PathInfo) -> PathInfo {
+    return PathInfo{
+        kind: PathType::from_value(c.type as i64) or .OTHER,
+        size: c.size,
+        create_time: c.create_time,
+        modify_time: c.modify_time,
+        access_time: c.access_time,
+    }
+}
+
+/// Get information about a filesystem path.
+///
+/// The library's `SDL_GetPathInfo`: `bool SDL_GetPathInfo(const char *path, SDL_PathInfo *info)`.
+/// SDL's error if nothing is there, or the program may not look.
+#[main_thread]
+pub fn get_path_info(path: &cstr) !-> PathInfo {
+    let mut c = no_path_info()
+    if !native::SDL_GetPathInfo(path, &mut c) {
+        return error("SDL_GetPathInfo: {}", get_error())
+    }
+    return path_info_from_c(c)
+}
+
+/// Enumerate a directory tree, filtered by pattern, and return a list.
+///
+/// The library's `SDL_GlobDirectory`: `char **SDL_GlobDirectory(const char *path, const char *pattern, unsigned int flags, int *count)`.
+/// Each path from `path` on. `pattern` has `?` for any one character and `*` for any number
+/// of them, neither of which is a `/`: `"*"` is the folder itself, `"*/*"` the folders in it,
+/// and `none` everything below it.
+#[main_thread]
+pub fn glob_directory(path: &cstr, pattern: (&cstr)?, any_case: bool) !-> List<String> {
+    let mut n: i32 = 0
+    let mut p: ^mut ^mut i8 = null
+    if let &text = pattern {
+        p = native::SDL_GlobDirectory(path, text, glob_flags(any_case), &mut n)
+    } else {
+        p = native::SDL_GlobDirectory(path, null, glob_flags(any_case), &mut n)
+    }
+    if p == null {
+        return error("SDL_GlobDirectory: {}", get_error())
+    }
+    return take_texts(p, n)
+}
+
+fn glob_flags(any_case: bool) -> u32 {
+    if any_case {
+        return native::SDL_GLOB_CASEINSENSITIVE as u32
+    }
+    return 0
+}
+
+// --- Storage
+
+/// A place of files: the program's own, which it only reads, or the user's, or a folder.
+/// Closed when it goes out of scope. It may take a while to be `ready`, as on a console, and
+/// nothing works before then.
+pub struct Storage {
+    pub(module) m: own ^mut native::SDL_Storage
+
+    /// Opens up a read-only container for the application's filesystem.
+    ///
+    /// The library's `SDL_OpenTitleStorage`: `SDL_Storage *SDL_OpenTitleStorage(const char *override, unsigned int props)`.
+    /// The files the program came with. `path` is where to look for them instead of beside
+    /// the program.
+    #[main_thread]
+    pub fn title(path: (&cstr)?) !-> Storage {
+        if let &p = path {
+            return storage(native::SDL_OpenTitleStorage(p, 0), "SDL_OpenTitleStorage")
+        }
+        return storage(native::SDL_OpenTitleStorage(null, 0), "SDL_OpenTitleStorage")
+    }
+
+    /// Opens up a container for a user's unique read/write filesystem.
+    ///
+    /// The library's `SDL_OpenUserStorage`: `SDL_Storage *SDL_OpenUserStorage(const char *org, const char *app, unsigned int props)`.
+    /// The user's saves and settings of this program. It is best opened to read or write and
+    /// then closed: some systems save it only then.
+    #[main_thread]
+    pub fn user(org: &cstr, app: &cstr) !-> Storage {
+        return storage(native::SDL_OpenUserStorage(org, app, 0), "SDL_OpenUserStorage")
+    }
+
+    /// Opens up a container for local filesystem storage.
+    ///
+    /// The library's `SDL_OpenFileStorage`: `SDL_Storage *SDL_OpenFileStorage(const char *path)`.
+    #[main_thread]
+    pub fn folder(path: &cstr) !-> Storage {
+        return storage(native::SDL_OpenFileStorage(path), "SDL_OpenFileStorage")
+    }
+
+    /// Checks if the storage container is ready to use.
+    ///
+    /// The library's `SDL_StorageReady`: `bool SDL_StorageReady(SDL_Storage *storage)`.
+    #[main_thread]
+    pub fn ready(&self) -> bool {
+        return native::SDL_StorageReady(m)
+    }
+
+    /// Query the size of a file within a storage container.
+    ///
+    /// The library's `SDL_GetStorageFileSize`: `bool SDL_GetStorageFileSize(SDL_Storage *storage, const char *path, unsigned long long *length)`.
+    #[main_thread]
+    pub fn file_size(&self, path: &cstr) !-> u64 {
+        let mut n: u64 = 0
+        if !native::SDL_GetStorageFileSize(m, path, &mut n) {
+            return error("SDL_GetStorageFileSize: {}", get_error())
+        }
+        return n
+    }
+
+    /// Synchronously read a file from a storage container into a client-provided buffer.
+    ///
+    /// The library's `SDL_ReadStorageFile`: `bool SDL_ReadStorageFile(SDL_Storage *storage, const char *path, void *destination, unsigned long long length)`.
+    /// The whole file.
+    #[main_thread]
+    pub fn read_file(&self, path: &cstr) !-> List<u8> {
+        let mut out = List<u8>()
+        let n = self.file_size(path) or return
+        out.resize(n as usize)
+        // SDL writes `len` bytes, before the call returns.
+        let ok = native::SDL_ReadStorageFile(m, path, unsafe {
+            (&mut out[..]).ptr as ^mut void
+        }, out.len() as u64)
+        if !ok {
+            return error("SDL_ReadStorageFile: {}", get_error())
+        }
+        return out
+    }
+
+    /// Synchronously write a file from client memory into a storage container.
+    ///
+    /// The library's `SDL_WriteStorageFile`: `bool SDL_WriteStorageFile(SDL_Storage *storage, const char *path, const void *source, unsigned long long length)`.
+    /// In place of the file there was, if there was one.
+    #[main_thread]
+    pub fn write_file(&self, path: &cstr, bytes: &[]u8) !-> void {
+        // SDL reads `len` bytes, before the call returns.
+        let ok = native::SDL_WriteStorageFile(m, path, unsafe {
+            bytes.ptr as ^void
+        }, bytes.len as u64)
+        if !ok {
+            return error("SDL_WriteStorageFile: {}", get_error())
+        }
+    }
+
+    /// Create a directory in a writable storage container.
+    ///
+    /// The library's `SDL_CreateStorageDirectory`: `bool SDL_CreateStorageDirectory(SDL_Storage *storage, const char *path)`.
+    #[main_thread]
+    pub fn create_directory(&self, path: &cstr) !-> void {
+        if !native::SDL_CreateStorageDirectory(m, path) {
+            return error("SDL_CreateStorageDirectory: {}", get_error())
+        }
+    }
+
+    /// Remove a file or an empty directory in a writable storage container.
+    ///
+    /// The library's `SDL_RemoveStoragePath`: `bool SDL_RemoveStoragePath(SDL_Storage *storage, const char *path)`.
+    #[main_thread]
+    pub fn remove_path(&self, path: &cstr) !-> void {
+        if !native::SDL_RemoveStoragePath(m, path) {
+            return error("SDL_RemoveStoragePath: {}", get_error())
+        }
+    }
+
+    /// Rename a file or directory in a writable storage container.
+    ///
+    /// The library's `SDL_RenameStoragePath`: `bool SDL_RenameStoragePath(SDL_Storage *storage, const char *oldpath, const char *newpath)`.
+    #[main_thread]
+    pub fn rename_path(&self, from: &cstr, to: &cstr) !-> void {
+        if !native::SDL_RenameStoragePath(m, from, to) {
+            return error("SDL_RenameStoragePath: {}", get_error())
+        }
+    }
+
+    /// Copy a file in a writable storage container.
+    ///
+    /// The library's `SDL_CopyStorageFile`: `bool SDL_CopyStorageFile(SDL_Storage *storage, const char *oldpath, const char *newpath)`.
+    #[main_thread]
+    pub fn copy_file(&self, from: &cstr, to: &cstr) !-> void {
+        if !native::SDL_CopyStorageFile(m, from, to) {
+            return error("SDL_CopyStorageFile: {}", get_error())
+        }
+    }
+
+    /// Get information about a filesystem path in a storage container.
+    ///
+    /// The library's `SDL_GetStoragePathInfo`: `bool SDL_GetStoragePathInfo(SDL_Storage *storage, const char *path, SDL_PathInfo *info)`.
+    #[main_thread]
+    pub fn path_info(&self, path: &cstr) !-> PathInfo {
+        let mut c = no_path_info()
+        if !native::SDL_GetStoragePathInfo(m, path, &mut c) {
+            return error("SDL_GetStoragePathInfo: {}", get_error())
+        }
+        return path_info_from_c(c)
+    }
+
+    /// Queries the remaining space in a storage container.
+    ///
+    /// The library's `SDL_GetStorageSpaceRemaining`: `unsigned long long SDL_GetStorageSpaceRemaining(SDL_Storage *storage)`.
+    #[main_thread]
+    pub fn space_remaining(&self) -> u64 {
+        return native::SDL_GetStorageSpaceRemaining(m)
+    }
+
+    /// Enumerate a directory tree, filtered by pattern, and return a list.
+    ///
+    /// The library's `SDL_GlobStorageDirectory`: `char **SDL_GlobStorageDirectory(SDL_Storage *storage, const char *path, const char *pattern, unsigned int flags, int *count)`.
+    /// As `glob_directory`; `path` is a folder of the storage, `""` the whole of it.
+    #[main_thread]
+    pub fn glob(&self, path: &cstr, pattern: (&cstr)?, any_case: bool) !-> List<String> {
+        let mut n: i32 = 0
+        let mut p: ^mut ^mut i8 = null
+        if let &text = pattern {
+            p = native::SDL_GlobStorageDirectory(m, path, text, glob_flags(any_case), &mut n)
+        } else {
+            p = native::SDL_GlobStorageDirectory(m, path, null, glob_flags(any_case), &mut n)
+        }
+        if p == null {
+            return error("SDL_GlobStorageDirectory: {}", get_error())
+        }
+        return take_texts(p, n)
+    }
+}
+
+impl Drop for Storage {
+    /// Closes and frees a storage container.
+    ///
+    /// The library's `SDL_CloseStorage`: `bool SDL_CloseStorage(SDL_Storage *storage)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // SDL closes none itself, so one is closed after `quit` as before it.
+        native::SDL_CloseStorage(m)
+    }
+}
+
+#[main_thread]
+fn storage(p: ^mut native::SDL_Storage, what: &str) !-> Storage {
+    if p == null {
+        return error("{}: {}", what, get_error())
+    }
+    // A storage SDL opened is the caller's to close.
+    return unsafe {
+        Storage{ m: p }
+    }
+}

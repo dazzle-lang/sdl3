@@ -1,0 +1,995 @@
+// SDL itself: starting and stopping it, its errors, hints and version, what it knows of the
+// program, time, the clipboard, power, URLs, message boxes and the CPU.
+//
+// SDL is stopped as a whole by `quit`, or a subsystem at a time by `quit_sub_system`, and
+// each destroys what it owns: windows, audio streams, joysticks. The binding counts these
+// stops (`era`), and every handle remembers the count it was made at. A method called on a
+// handle SDL has destroyed stops the program with a message that says so, before SDL sees
+// the pointer, and a `drop` leaves it alone. So `quit` may be called at any point, and what
+// is dropped after it, or before, in any order, is freed once.
+//
+// Threads: SDL's headers let some functions be called from any thread, but none of them
+// beside `SDL_Quit`, which frees what they use, and nothing in a type could say that a call
+// on another thread is over. So everything here is the main thread's, but for the few
+// functions that touch nothing of SDL's: `delay`, `delay_ns`, `get_performance_counter`,
+// `get_performance_frequency` and the calendar.
+//
+// Not bound: `SDL_SetError`, `SDL_SetErrorV`, `SDL_OutOfMemory`: a program's own errors are
+// Dazzle's `Error`, and SDL's are read with `get_error`.
+// Not bound: `SDL_IsMainThread`, `SDL_RunOnMainThread`: `#[main_thread]` says which thread
+// runs a function, and the compiler holds a program to it.
+// Not bound: `SDL_SetHintWithPriority`, `SDL_AddHintCallback`, `SDL_RemoveHintCallback`:
+// `set_hint` is the way to set a hint, and a program knows when it has set one; SDL calls a
+// hint's callback from whichever thread set it.
+// Not bound: `SDL_AddTimer`, `SDL_AddTimerNS`, `SDL_RemoveTimer`: SDL calls a timer on a
+// thread of its own, with a pointer it keeps; `std`'s threads do this in Dazzle.
+// Not bound: `SDL_TimeToWindows`, `SDL_TimeFromWindows`: a Windows `FILETIME`, for a program
+// that calls Windows' own functions.
+// Not bound: `SDL_GetSIMDAlignment`: memory is Dazzle's own (`std::memory`).
+// Not bound: `SDL_HasAltiVec`, `SDL_HasMMX`, `SDL_HasARMSIMD`, `SDL_HasLSX`, `SDL_HasLASX`:
+// old or rare instruction sets, which a program choosing code by them would have to write
+// in C.
+
+// --- Starting and stopping
+
+/// What is stopped together, and so shares an `era`. `CORE` is stopped by `quit` alone.
+pub(module) enum Part {
+    CORE
+    VIDEO
+    AUDIO
+    JOYSTICK
+    GAMEPAD
+}
+
+/// How many times each `Part` has been stopped.
+static ERAS: [5]u64 = [0, 0, 0, 0, 0]
+
+/// The `era` a handle of `part` made now is of.
+#[main_thread]
+pub(module) fn era(part: Part) -> u64 {
+    return ERAS[part as usize]
+}
+
+/// Whether a handle of `part` made in `made` is still SDL's to destroy.
+#[main_thread]
+pub(module) fn alive(part: Part, made: u64) -> bool {
+    return made == ERAS[part as usize]
+}
+
+/// Stops the program if a handle made in `made` went with its `part`: SDL has freed what
+/// its pointer points to.
+#[main_thread]
+pub(module) fn must_live(part: Part, made: u64, what: &str) {
+    if made != ERAS[part as usize] {
+        panic!("sdl: this {} was destroyed when SDL was shut down (`quit` or `quit_sub_system`)", what)
+    }
+}
+
+/// Initialize the SDL library.
+///
+/// The library's `SDL_Init`: `bool SDL_Init(unsigned int flags)`.
+/// `.VIDEO` and `.JOYSTICK` start events too, and `.GAMEPAD` joysticks. SDL's error if one
+/// of them cannot start.
+#[main_thread]
+pub fn init(flags: InitFlags) !-> void {
+    // The program's `main` is its own, not SDL's `SDL_main` (`SDL_MAIN_HANDLED`), so SDL
+    // is told it is ready to start.
+    native::SDL_SetMainReady()
+    if !native::SDL_Init(flags as u32) {
+        return error("SDL_Init: {}{}", get_error(), no_sound_driver(flags))
+    }
+}
+
+/// Compatibility function to initialize the SDL library.
+///
+/// The library's `SDL_InitSubSystem`: `bool SDL_InitSubSystem(unsigned int flags)`.
+/// SDL counts: a subsystem started twice stops at the second `quit_sub_system`. SDL's error
+/// if one of them cannot start.
+#[main_thread]
+pub fn init_sub_system(flags: InitFlags) !-> void {
+    native::SDL_SetMainReady()
+    if !native::SDL_InitSubSystem(flags as u32) {
+        return error("SDL_InitSubSystem: {}{}", get_error(), no_sound_driver(flags))
+    }
+}
+
+/// What to add to SDL's error when `.AUDIO` cannot start because SDL was built with no
+/// driver for a real sound card, which SDL itself does not say.
+#[main_thread]
+fn no_sound_driver(flags: InitFlags) -> const &str {
+    if !flags.has(.AUDIO) || native::SDL_GetCurrentAudioDriver() != null {
+        return ""
+    }
+    for i in 0..native::SDL_GetNumAudioDrivers() {
+        let name = text_of(native::SDL_GetAudioDriver(i))
+        if name.as_str() != "dummy" && name.as_str() != "disk" {
+            return ""
+        }
+    }
+    return " (this SDL was built with no driver for a sound card)"
+}
+
+/// Shut down specific SDL subsystems.
+///
+/// The library's `SDL_QuitSubSystem`: `void SDL_QuitSubSystem(unsigned int flags)`.
+/// What it stops SDL destroys: the windows of `.VIDEO`, the streams of `.AUDIO`, the open
+/// devices of `.JOYSTICK` and `.GAMEPAD`. A handle made before then is of no more use: it
+/// may be dropped, and any other use of it stops the program.
+#[main_thread]
+pub fn quit_sub_system(flags: InitFlags) {
+    let before = was_init(.{})
+    native::SDL_QuitSubSystem(flags as u32)
+    let after = was_init(.{})
+    // SDL counts how often each was started, so what stopped is what it says is gone.
+    if before.has(.VIDEO) && !after.has(.VIDEO) {
+        ERAS[Part::VIDEO as usize] += 1
+    }
+    if before.has(.AUDIO) && !after.has(.AUDIO) {
+        ERAS[Part::AUDIO as usize] += 1
+    }
+    if before.has(.JOYSTICK) && !after.has(.JOYSTICK) {
+        ERAS[Part::JOYSTICK as usize] += 1
+    }
+    if before.has(.GAMEPAD) && !after.has(.GAMEPAD) {
+        ERAS[Part::GAMEPAD as usize] += 1
+    }
+}
+
+/// Get a mask of the specified subsystems which are currently initialized.
+///
+/// The library's `SDL_WasInit`: `unsigned int SDL_WasInit(unsigned int flags)`.
+/// The subsystems of `flags` that are started; `.{}` asks for all of them.
+#[main_thread]
+pub fn was_init(flags: InitFlags) -> InitFlags {
+    return native::SDL_WasInit(flags as u32) as InitFlags
+}
+
+/// Clean up all initialized subsystems.
+///
+/// The library's `SDL_Quit`: `void SDL_Quit(void)`.
+/// It stops every subsystem however often each was started, and destroys what they own, as
+/// `quit_sub_system` says.
+#[main_thread]
+pub fn quit() {
+    native::SDL_Quit()
+    for i in 0..ERAS.len {
+        ERAS[i] += 1
+    }
+}
+
+/// Specify basic metadata about your app.
+///
+/// The library's `SDL_SetAppMetadata`: `bool SDL_SetAppMetadata(const char *appname, const char *appversion, const char *appidentifier)`.
+/// Called before `init`: the system shows it, in its volume mixer or on macOS in the "About"
+/// box. `identifier` is as `"com.example.mygame"`.
+#[main_thread]
+pub fn set_app_metadata(name: &cstr, version: &cstr, identifier: &cstr) !-> void {
+    if !native::SDL_SetAppMetadata(name, version, identifier) {
+        return error("SDL_SetAppMetadata: {}", get_error())
+    }
+}
+
+/// Specify metadata about your app through a set of properties.
+///
+/// The library's `SDL_SetAppMetadataProperty`: `bool SDL_SetAppMetadataProperty(const char *name, const char *value)`.
+/// `name` is one of the `PROP_APP_METADATA_` constants.
+#[main_thread]
+pub fn set_app_metadata_property(name: &cstr, value: &cstr) !-> void {
+    if !native::SDL_SetAppMetadataProperty(name, value) {
+        return error("SDL_SetAppMetadataProperty: {}", get_error())
+    }
+}
+
+/// Get metadata about your app.
+///
+/// The library's `SDL_GetAppMetadataProperty`: `const char *SDL_GetAppMetadataProperty(const char *name)`.
+/// Copied; `none` for one that is not set.
+#[main_thread]
+pub fn get_app_metadata_property(name: &cstr) -> String? {
+    return text_or_none(native::SDL_GetAppMetadataProperty(name))
+}
+
+// --- Errors
+
+/// Retrieve a message about the last error that occurred on the current thread.
+///
+/// The library's `SDL_GetError`: `const char *SDL_GetError(void)`.
+/// Copied: SDL writes over its text at the next error.
+#[main_thread]
+pub fn get_error() -> String {
+    return text_of(native::SDL_GetError())
+}
+
+/// Clear any previous error message for this thread.
+///
+/// The library's `SDL_ClearError`: `bool SDL_ClearError(void)`.
+#[main_thread]
+pub fn clear_error() {
+    native::SDL_ClearError()
+}
+
+/// SDL's text, copied; `none` for a null.
+pub(module) fn text_or_none(p: ^cstr) -> String? {
+    if p == null {
+        return none
+    }
+    return text_of(p)
+}
+
+/// C's text, copied; empty for null. SDL's text is UTF-8 but for what it passes on, a file's
+/// name on Linux or a device's, which may be any bytes: those that are not UTF-8 are read as
+/// Latin-1, so that the `String` always is.
+pub(module) fn text_of(p: ^cstr) -> String {
+    if p == null {
+        return String()
+    }
+    // C's text ends at its zero, and is only read here.
+    let bytes = unsafe {
+        p as &str as &[]u8
+    }
+    return String::from_utf8(bytes) or {
+        let mut s = String()
+        for b in bytes {
+            s.push(b as char)
+        }
+        return s
+    }
+}
+
+/// Text SDL allocated for the caller, copied and freed with `SDL_free`; `none` for null.
+#[main_thread]
+pub(module) fn take_text(p: ^mut i8) -> String? {
+    let s = copy_text(p)
+    free_text(p)
+    return s
+}
+
+/// Text SDL allocated, copied and left as it is; `none` for null.
+pub(module) fn copy_text(p: ^mut i8) -> String? {
+    if p == null {
+        return none
+    }
+    // Text SDL hands over ends at a zero, as every text of C's.
+    return text_of(unsafe {
+        p as ^u8 as ^cstr
+    })
+}
+
+/// Frees text SDL allocated; null is nothing to free.
+#[main_thread]
+pub(module) fn free_text(p: ^mut i8) {
+    native::SDL_free(unsafe {
+        p as ^mut void
+    })
+}
+
+// --- Hints
+
+/// Set a hint with normal priority.
+///
+/// The library's `SDL_SetHint`: `bool SDL_SetHint(const char *name, const char *value)`.
+/// `name` is a `HINT_` constant. Whether it was set: an environment variable of the same
+/// name comes before it.
+#[main_thread]
+pub fn set_hint(name: &cstr, value: &cstr) -> bool {
+    return native::SDL_SetHint(name, value)
+}
+
+/// Get the value of a hint.
+///
+/// The library's `SDL_GetHint`: `const char *SDL_GetHint(const char *name)`.
+/// Copied; `none` for a hint that is not set.
+#[main_thread]
+pub fn get_hint(name: &cstr) -> String? {
+    return text_or_none(native::SDL_GetHint(name))
+}
+
+/// Get the boolean value of a hint variable.
+///
+/// The library's `SDL_GetHintBoolean`: `bool SDL_GetHintBoolean(const char *name, bool default_value)`.
+#[main_thread]
+pub fn get_hint_boolean(name: &cstr, default_value: bool) -> bool {
+    return native::SDL_GetHintBoolean(name, default_value)
+}
+
+/// Reset a hint to the default value.
+///
+/// The library's `SDL_ResetHint`: `bool SDL_ResetHint(const char *name)`.
+#[main_thread]
+pub fn reset_hint(name: &cstr) -> bool {
+    return native::SDL_ResetHint(name)
+}
+
+/// Reset all hints to the default values.
+///
+/// The library's `SDL_ResetHints`: `void SDL_ResetHints(void)`.
+#[main_thread]
+pub fn reset_hints() {
+    native::SDL_ResetHints()
+}
+
+// --- Version, platform and user
+
+/// A version of SDL.
+pub struct Version {
+    pub major: i32
+    pub minor: i32
+    pub patch: i32
+}
+
+/// Get the version of SDL that is linked against your program.
+///
+/// The library's `SDL_GetVersion`: `int SDL_GetVersion(void)`.
+/// The SDL this program runs with.
+#[main_thread]
+pub fn get_version() -> Version {
+    // SDL's `SDL_VERSIONNUM`: 3004018 is 3.4.18.
+    let v = native::SDL_GetVersion()
+    return Version{ major: v / 1000000, minor: v / 1000 % 1000, patch: v % 1000 }
+}
+
+/// Get the code revision of the SDL library that is linked against your program.
+///
+/// The library's `SDL_GetRevision`: `const char *SDL_GetRevision(void)`.
+#[main_thread]
+pub fn get_revision() -> const &str {
+    return native::SDL_GetRevision()
+}
+
+/// Get the name of the platform.
+///
+/// The library's `SDL_GetPlatform`: `const char *SDL_GetPlatform(void)`.
+#[main_thread]
+pub fn get_platform() -> const &str {
+    return native::SDL_GetPlatform()
+}
+
+/// Query if the current device is a tablet.
+///
+/// The library's `SDL_IsTablet`: `bool SDL_IsTablet(void)`.
+/// Android and iOS's say; `false` elsewhere.
+#[main_thread]
+pub fn is_tablet() -> bool {
+    return native::SDL_IsTablet()
+}
+
+/// Query if the current device is a TV.
+///
+/// The library's `SDL_IsTV`: `bool SDL_IsTV(void)`.
+#[main_thread]
+pub fn is_tv() -> bool {
+    return native::SDL_IsTV()
+}
+
+/// Get the application sandbox environment, if any.
+///
+/// The library's `SDL_GetSandbox`: `SDL_Sandbox SDL_GetSandbox(void)`.
+#[main_thread]
+pub fn get_sandbox() -> Sandbox {
+    return Sandbox::from_value(native::SDL_GetSandbox() as i64) or .UNKNOWN_CONTAINER
+}
+
+/// The library's `SDL_Locale`: a language, and the country it is spoken as in.
+pub struct Locale {
+    /// `"en"`, `"pt"`: ISO 639.
+    pub language: String
+    /// `"GB"`, `"BR"`: ISO 3166, if the user gave one.
+    pub country: String?
+}
+
+/// Report the user's preferred locale.
+///
+/// The library's `SDL_GetPreferredLocales`: `SDL_Locale **SDL_GetPreferredLocales(int *count)`.
+/// In the user's order, most preferred first; empty where the system cannot say.
+#[main_thread]
+pub fn get_preferred_locales() -> List<Locale> {
+    let mut out = List<Locale>()
+    let mut count: i32 = 0
+    let p = native::SDL_GetPreferredLocales(&mut count)
+    if p == null {
+        return out
+    }
+    for i in 0..count as usize {
+        // SDL's list holds `count` locales, each with a language.
+        let l = unsafe {
+            p[i]^
+        }
+        out.push(Locale{ language: text_of(l.language), country: text_or_none(l.country) })
+    }
+    free_list(p)
+    return out
+}
+
+/// Frees a list SDL allocated for the caller.
+#[main_thread]
+pub(module) fn free_list<T>(p: ^mut T) {
+    native::SDL_free(unsafe {
+        p as ^mut void
+    })
+}
+
+/// A list of ids SDL allocated for the caller, copied and freed; empty for null.
+#[main_thread]
+pub(module) fn take_ids(p: ^mut u32, count: i32) -> List<u32> {
+    let mut out = List<u32>()
+    if p == null {
+        return out
+    }
+    for i in 0..count as usize {
+        // SDL says how many there are.
+        out.push(unsafe {
+            p[i]
+        })
+    }
+    free_list(p)
+    return out
+}
+
+/// A list of texts SDL allocated for the caller in one piece, copied and freed; empty for
+/// null.
+#[main_thread]
+pub(module) fn take_texts(p: ^mut ^mut i8, count: i32) -> List<String> {
+    let mut out = List<String>()
+    if p == null {
+        return out
+    }
+    for i in 0..count as usize {
+        // SDL says how many there are, and each is a text in the same piece of memory.
+        out.push(copy_text(unsafe {
+            p[i]
+        }) or String())
+    }
+    free_list(p)
+    return out
+}
+
+// --- Time
+
+/// Get the number of milliseconds that have elapsed since the SDL library initialization.
+///
+/// The library's `SDL_GetTicks`: `unsigned long long SDL_GetTicks(void)`.
+#[main_thread]
+pub fn get_ticks() -> u64 {
+    return native::SDL_GetTicks()
+}
+
+/// Get the number of nanoseconds since SDL library initialization.
+///
+/// The library's `SDL_GetTicksNS`: `unsigned long long SDL_GetTicksNS(void)`.
+/// The clock an event's `timestamp` is of.
+#[main_thread]
+pub fn get_ticks_ns() -> u64 {
+    return native::SDL_GetTicksNS()
+}
+
+/// Get the current value of the high resolution counter.
+///
+/// The library's `SDL_GetPerformanceCounter`: `unsigned long long SDL_GetPerformanceCounter(void)`.
+/// On any thread.
+pub fn get_performance_counter() -> u64 {
+    return native::SDL_GetPerformanceCounter()
+}
+
+/// Get the count per second of the high resolution counter.
+///
+/// The library's `SDL_GetPerformanceFrequency`: `unsigned long long SDL_GetPerformanceFrequency(void)`.
+/// On any thread.
+pub fn get_performance_frequency() -> u64 {
+    return native::SDL_GetPerformanceFrequency()
+}
+
+/// Wait a specified number of milliseconds before returning.
+///
+/// The library's `SDL_Delay`: `void SDL_Delay(unsigned int ms)`.
+/// On any thread, which sleeps for at least so long.
+pub fn delay(ms: u32) {
+    native::SDL_Delay(ms)
+}
+
+/// Wait a specified number of nanoseconds before returning.
+///
+/// The library's `SDL_DelayNS`: `void SDL_DelayNS(unsigned long long ns)`.
+/// On any thread, which sleeps for at least so long.
+pub fn delay_ns(ns: u64) {
+    native::SDL_DelayNS(ns)
+}
+
+/// Wait a specified number of nanoseconds before returning.
+///
+/// The library's `SDL_DelayPrecise`: `void SDL_DelayPrecise(unsigned long long ns)`.
+/// It sleeps for most of it and spins for the rest, to wake at the time asked for.
+#[main_thread]
+pub fn delay_precise(ns: u64) {
+    native::SDL_DelayPrecise(ns)
+}
+
+// --- Dates
+
+/// The library's `SDL_DateTime`: a date and a time of day.
+pub struct DateTime {
+    pub year: i32
+    /// 1 to 12.
+    pub month: i32
+    /// 1 to 31.
+    pub day: i32
+    /// 0 to 23.
+    pub hour:   i32
+    pub minute: i32
+    /// 0 to 60: a leap second.
+    pub second:     i32
+    pub nanosecond: i32 = 0
+    /// 0 is Sunday. `date_time_to_time` does not read it.
+    pub day_of_week: i32 = 0
+    /// Seconds east of UTC.
+    pub utc_offset: i32 = 0
+}
+
+/// Gets the current value of the system realtime clock in nanoseconds since Jan 1, 1970 in
+/// Universal Coordinated Time (UTC).
+///
+/// The library's `SDL_GetCurrentTime`: `bool SDL_GetCurrentTime(long long *ticks)`.
+/// Nanoseconds since 1970 began, in UTC: what a file's times are given in too.
+#[main_thread]
+pub fn get_current_time() !-> i64 {
+    let mut t: i64 = 0
+    if !native::SDL_GetCurrentTime(&mut t) {
+        return error("SDL_GetCurrentTime: {}", get_error())
+    }
+    return t
+}
+
+/// Converts an SDL_Time in nanoseconds since the epoch to a calendar time in the SDL_DateTime
+/// format.
+///
+/// The library's `SDL_TimeToDateTime`: `bool SDL_TimeToDateTime(long long ticks, SDL_DateTime *dt, bool localTime)`.
+/// As the user's clock on the wall shows it if `local`, or in UTC.
+#[main_thread]
+pub fn time_to_date_time(time: i64, local: bool) !-> DateTime {
+    let mut c = native::SDL_DateTime{
+        year: 0,
+        month: 0,
+        day: 0,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        nanosecond: 0,
+        day_of_week: 0,
+        utc_offset: 0,
+    }
+    if !native::SDL_TimeToDateTime(time, &mut c, local) {
+        return error("SDL_TimeToDateTime: {}", get_error())
+    }
+    return DateTime{
+        year: c.year,
+        month: c.month,
+        day: c.day,
+        hour: c.hour,
+        minute: c.minute,
+        second: c.second,
+        nanosecond: c.nanosecond,
+        day_of_week: c.day_of_week,
+        utc_offset: c.utc_offset,
+    }
+}
+
+/// Converts a calendar time to an SDL_Time in nanoseconds since the epoch.
+///
+/// The library's `SDL_DateTimeToTime`: `bool SDL_DateTimeToTime(const SDL_DateTime *dt, long long *ticks)`.
+/// SDL's error for a date there is not.
+#[main_thread]
+pub fn date_time_to_time(date: DateTime) !-> i64 {
+    let c = native::SDL_DateTime{
+        year: date.year,
+        month: date.month,
+        day: date.day,
+        hour: date.hour,
+        minute: date.minute,
+        second: date.second,
+        nanosecond: date.nanosecond,
+        day_of_week: date.day_of_week,
+        utc_offset: date.utc_offset,
+    }
+    let mut t: i64 = 0
+    if !native::SDL_DateTimeToTime(&c, &mut t) {
+        return error("SDL_DateTimeToTime: {}", get_error())
+    }
+    return t
+}
+
+/// Get the number of days in a month for a given year.
+///
+/// The library's `SDL_GetDaysInMonth`: `int SDL_GetDaysInMonth(int year, int month)`.
+/// SDL's error for a month there is not.
+#[main_thread]
+pub fn get_days_in_month(year: i32, month: i32) !-> i32 {
+    let n = native::SDL_GetDaysInMonth(year, month)
+    if n < 0 {
+        return error("SDL_GetDaysInMonth: {}", get_error())
+    }
+    return n
+}
+
+/// Get the day of year for a calendar date.
+///
+/// The library's `SDL_GetDayOfYear`: `int SDL_GetDayOfYear(int year, int month, int day)`.
+/// 0 is the first of January. SDL's error for a date there is not.
+#[main_thread]
+pub fn get_day_of_year(year: i32, month: i32, day: i32) !-> i32 {
+    let n = native::SDL_GetDayOfYear(year, month, day)
+    if n < 0 {
+        return error("SDL_GetDayOfYear: {}", get_error())
+    }
+    return n
+}
+
+/// Get the day of week for a calendar date.
+///
+/// The library's `SDL_GetDayOfWeek`: `int SDL_GetDayOfWeek(int year, int month, int day)`.
+/// 0 is Sunday. SDL's error for a date there is not.
+#[main_thread]
+pub fn get_day_of_week(year: i32, month: i32, day: i32) !-> i32 {
+    let n = native::SDL_GetDayOfWeek(year, month, day)
+    if n < 0 {
+        return error("SDL_GetDayOfWeek: {}", get_error())
+    }
+    return n
+}
+
+/// How the user's system writes dates and times.
+pub struct DateTimePreferences {
+    pub date: DateFormat
+    pub time: TimeFormat
+}
+
+/// Gets the current preferred date and time format for the system locale.
+///
+/// The library's `SDL_GetDateTimeLocalePreferences`: `bool SDL_GetDateTimeLocalePreferences(SDL_DateFormat *dateFormat, SDL_TimeFormat *timeFormat)`.
+#[main_thread]
+pub fn get_date_time_locale_preferences() !-> DateTimePreferences {
+    let mut d = native::SDL_DateFormat::SDL_DATE_FORMAT_YYYYMMDD
+    let mut t = native::SDL_TimeFormat::SDL_TIME_FORMAT_24HR
+    if !native::SDL_GetDateTimeLocalePreferences(&mut d, &mut t) {
+        return error("SDL_GetDateTimeLocalePreferences: {}", get_error())
+    }
+    return DateTimePreferences{
+        date: DateFormat::from_value(d as i64) or .YYYYMMDD,
+        time: TimeFormat::from_value(t as i64) or .HR_24,
+    }
+}
+
+// --- The clipboard
+
+// Not bound: `SDL_SetClipboardData`: SDL keeps two callbacks and a pointer, and calls them
+// when another program asks for the data. `set_clipboard_text` sets text.
+
+/// Put UTF-8 text into the clipboard.
+///
+/// The library's `SDL_SetClipboardText`: `bool SDL_SetClipboardText(const char *text)`.
+#[main_thread]
+pub fn set_clipboard_text(text: &cstr) !-> void {
+    if !native::SDL_SetClipboardText(text) {
+        return error("SDL_SetClipboardText: {}", get_error())
+    }
+}
+
+/// Get UTF-8 text from the clipboard.
+///
+/// The library's `SDL_GetClipboardText`: `char *SDL_GetClipboardText(void)`.
+/// Empty when the clipboard holds no text.
+#[main_thread]
+pub fn get_clipboard_text() -> String {
+    return take_text(native::SDL_GetClipboardText()) or String()
+}
+
+/// Query whether the clipboard exists and contains a non-empty text string.
+///
+/// The library's `SDL_HasClipboardText`: `bool SDL_HasClipboardText(void)`.
+#[main_thread]
+pub fn has_clipboard_text() -> bool {
+    return native::SDL_HasClipboardText()
+}
+
+/// Put UTF-8 text into the primary selection.
+///
+/// The library's `SDL_SetPrimarySelectionText`: `bool SDL_SetPrimarySelectionText(const char *text)`.
+#[main_thread]
+pub fn set_primary_selection_text(text: &cstr) !-> void {
+    if !native::SDL_SetPrimarySelectionText(text) {
+        return error("SDL_SetPrimarySelectionText: {}", get_error())
+    }
+}
+
+/// Get UTF-8 text from the primary selection.
+///
+/// The library's `SDL_GetPrimarySelectionText`: `char *SDL_GetPrimarySelectionText(void)`.
+/// Empty when the selection holds no text.
+#[main_thread]
+pub fn get_primary_selection_text() -> String {
+    return take_text(native::SDL_GetPrimarySelectionText()) or String()
+}
+
+/// Query whether the primary selection exists and contains a non-empty text string.
+///
+/// The library's `SDL_HasPrimarySelectionText`: `bool SDL_HasPrimarySelectionText(void)`.
+#[main_thread]
+pub fn has_primary_selection_text() -> bool {
+    return native::SDL_HasPrimarySelectionText()
+}
+
+/// Clear the clipboard data.
+///
+/// The library's `SDL_ClearClipboardData`: `bool SDL_ClearClipboardData(void)`.
+#[main_thread]
+pub fn clear_clipboard_data() !-> void {
+    if !native::SDL_ClearClipboardData() {
+        return error("SDL_ClearClipboardData: {}", get_error())
+    }
+}
+
+/// Get the data from the clipboard for a given mime type.
+///
+/// The library's `SDL_GetClipboardData`: `void *SDL_GetClipboardData(const char *mime_type, size_t *size)`.
+/// Its bytes, copied; `none` if the clipboard holds nothing of that kind.
+#[main_thread]
+pub fn get_clipboard_data(mime_type: &cstr) -> List<u8>? {
+    let mut size: usize = 0
+    let p = native::SDL_GetClipboardData(mime_type, &mut size)
+    if p == null {
+        return none
+    }
+    return take_bytes(p, size)
+}
+
+/// Memory SDL allocated for the caller, copied and freed; empty for null.
+#[main_thread]
+pub(module) fn take_bytes(p: ^mut void, size: usize) -> List<u8> {
+    let mut out = List<u8>()
+    if p == null {
+        return out
+    }
+    // SDL gives the size of what it allocated.
+    out.insert_slice_at(0, unsafe {
+        (p as ^u8)[0..size]
+    })
+    free_list(p)
+    return out
+}
+
+/// Query whether there is data in the clipboard for the provided mime type.
+///
+/// The library's `SDL_HasClipboardData`: `bool SDL_HasClipboardData(const char *mime_type)`.
+#[main_thread]
+pub fn has_clipboard_data(mime_type: &cstr) -> bool {
+    return native::SDL_HasClipboardData(mime_type)
+}
+
+/// Retrieve the list of mime types available in the clipboard.
+///
+/// The library's `SDL_GetClipboardMimeTypes`: `char **SDL_GetClipboardMimeTypes(size_t *num_mime_types)`.
+#[main_thread]
+pub fn get_clipboard_mime_types() -> List<String> {
+    let mut n: usize = 0
+    let p = native::SDL_GetClipboardMimeTypes(&mut n)
+    return take_texts(p, n as i32)
+}
+
+// --- Power
+
+/// What `get_power_info` says of the battery.
+pub struct PowerInfo {
+    pub state: PowerState
+    /// Seconds of battery left, if the system knows.
+    pub seconds: i32?
+    /// Percent of battery left, 0 to 100, if the system knows.
+    pub percent: i32?
+}
+
+/// Get the current power supply details.
+///
+/// The library's `SDL_GetPowerInfo`: `SDL_PowerState SDL_GetPowerInfo(int *seconds, int *percent)`.
+#[main_thread]
+pub fn get_power_info() -> PowerInfo {
+    let mut seconds: i32 = -1
+    let mut percent: i32 = -1
+    let state = native::SDL_GetPowerInfo(&mut seconds, &mut percent)
+    let mut info = PowerInfo{ state: PowerState::from_value(state as i64) or .UNKNOWN }
+    if seconds >= 0 {
+        info.seconds = seconds
+    }
+    if percent >= 0 {
+        info.percent = percent
+    }
+    return info
+}
+
+// --- URLs
+
+/// Open a URL/URI in the browser or other appropriate external application.
+///
+/// The library's `SDL_OpenURL`: `bool SDL_OpenURL(const char *url)`.
+#[main_thread]
+pub fn open_url(url: &cstr) !-> void {
+    if !native::SDL_OpenURL(url) {
+        return error("SDL_OpenURL: {}", get_error())
+    }
+}
+
+// --- Message boxes
+
+/// Display a simple modal message box.
+///
+/// The library's `SDL_ShowSimpleMessageBox`: `bool SDL_ShowSimpleMessageBox(unsigned int flags, const char *title, const char *message, SDL_Window *window)`.
+/// A box with an OK button, over `window` if there is one, which waits until it is closed.
+/// It works before `init` too, to say that SDL could not start.
+#[main_thread]
+pub fn show_simple_message_box(
+    kind: MessageBoxKind,
+    title: &cstr,
+    message: &cstr,
+    window: (&Window)?
+) !-> void {
+    let mut w: ^mut native::SDL_Window = null
+    if let &win = window {
+        w = win.live()
+    }
+    if !native::SDL_ShowSimpleMessageBox(kind as u32, title, message, w) {
+        return error("SDL_ShowSimpleMessageBox: {}", get_error())
+    }
+}
+
+/// Create a modal message box.
+///
+/// The library's `SDL_ShowMessageBox`: `bool SDL_ShowMessageBox(const SDL_MessageBoxData *messageboxdata, int *buttonid)`.
+/// A box with a button for each of `buttons`, left to right, over `window` if there is
+/// one, which waits until one is pressed: its index in `buttons`. Return chooses the first,
+/// Escape the last, and closing the box gives `none`.
+#[main_thread]
+pub fn show_message_box(
+    kind: MessageBoxKind,
+    title: &cstr,
+    message: &cstr,
+    buttons: &[]&cstr,
+    window: (&Window)?
+) !-> usize? {
+    let mut w: ^mut native::SDL_Window = null
+    if let &win = window {
+        w = win.live()
+    }
+    let mut cs = List<native::SDL_MessageBoxButtonData>()
+    for i in 0..buttons.len {
+        let mut flags: u32 = 0
+        if i == 0 {
+            flags = native::SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT as u32
+        }
+        if i + 1 == buttons.len {
+            flags = flags | native::SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT as u32
+        }
+        cs.push(native::SDL_MessageBoxButtonData{ flags: flags, buttonID: i as i32, text: buttons[i] })
+    }
+    let data = native::SDL_MessageBoxData{
+        flags: kind as u32 | native::SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT as u32,
+        window: w,
+        title: title,
+        message: message,
+        numbuttons: cs.len() as i32,
+        buttons: unsafe {
+            // `cs` outlives the call, which copies what it needs.
+            cs.as_slice().ptr
+        },
+        colorScheme: null,
+    }
+    let mut pressed: i32 = -1
+    if !native::SDL_ShowMessageBox(&data, &mut pressed) {
+        return error("SDL_ShowMessageBox: {}", get_error())
+    }
+    if pressed < 0 {
+        return none
+    }
+    return pressed as usize
+}
+
+// --- The CPU
+
+/// Get the number of logical CPU cores available.
+///
+/// The library's `SDL_GetNumLogicalCPUCores`: `int SDL_GetNumLogicalCPUCores(void)`.
+#[main_thread]
+pub fn get_num_logical_cpu_cores() -> i32 {
+    return native::SDL_GetNumLogicalCPUCores()
+}
+
+/// Determine the L1 cache line size of the CPU.
+///
+/// The library's `SDL_GetCPUCacheLineSize`: `int SDL_GetCPUCacheLineSize(void)`.
+#[main_thread]
+pub fn get_cpu_cache_line_size() -> i32 {
+    return native::SDL_GetCPUCacheLineSize()
+}
+
+/// Get the amount of RAM configured in the system.
+///
+/// The library's `SDL_GetSystemRAM`: `int SDL_GetSystemRAM(void)`.
+#[main_thread]
+pub fn get_system_ram() -> i32 {
+    return native::SDL_GetSystemRAM()
+}
+
+/// Report the size of a page of memory.
+///
+/// The library's `SDL_GetSystemPageSize`: `int SDL_GetSystemPageSize(void)`.
+#[main_thread]
+pub fn get_system_page_size() -> i32 {
+    return native::SDL_GetSystemPageSize()
+}
+
+/// Determine whether the CPU has SSE features.
+///
+/// The library's `SDL_HasSSE`: `bool SDL_HasSSE(void)`.
+#[main_thread]
+pub fn has_sse() -> bool {
+    return native::SDL_HasSSE()
+}
+
+/// Determine whether the CPU has SSE2 features.
+///
+/// The library's `SDL_HasSSE2`: `bool SDL_HasSSE2(void)`.
+#[main_thread]
+pub fn has_sse2() -> bool {
+    return native::SDL_HasSSE2()
+}
+
+/// Determine whether the CPU has SSE3 features.
+///
+/// The library's `SDL_HasSSE3`: `bool SDL_HasSSE3(void)`.
+#[main_thread]
+pub fn has_sse3() -> bool {
+    return native::SDL_HasSSE3()
+}
+
+/// Determine whether the CPU has SSE4.1 features.
+///
+/// The library's `SDL_HasSSE41`: `bool SDL_HasSSE41(void)`.
+#[main_thread]
+pub fn has_sse41() -> bool {
+    return native::SDL_HasSSE41()
+}
+
+/// Determine whether the CPU has SSE4.2 features.
+///
+/// The library's `SDL_HasSSE42`: `bool SDL_HasSSE42(void)`.
+#[main_thread]
+pub fn has_sse42() -> bool {
+    return native::SDL_HasSSE42()
+}
+
+/// Determine whether the CPU has AVX features.
+///
+/// The library's `SDL_HasAVX`: `bool SDL_HasAVX(void)`.
+#[main_thread]
+pub fn has_avx() -> bool {
+    return native::SDL_HasAVX()
+}
+
+/// Determine whether the CPU has AVX2 features.
+///
+/// The library's `SDL_HasAVX2`: `bool SDL_HasAVX2(void)`.
+#[main_thread]
+pub fn has_avx2() -> bool {
+    return native::SDL_HasAVX2()
+}
+
+/// Determine whether the CPU has AVX-512F (foundation) features.
+///
+/// The library's `SDL_HasAVX512F`: `bool SDL_HasAVX512F(void)`.
+#[main_thread]
+pub fn has_avx512f() -> bool {
+    return native::SDL_HasAVX512F()
+}
+
+/// Determine whether the CPU has NEON (ARM SIMD) features.
+///
+/// The library's `SDL_HasNEON`: `bool SDL_HasNEON(void)`.
+#[main_thread]
+pub fn has_neon() -> bool {
+    return native::SDL_HasNEON()
+}

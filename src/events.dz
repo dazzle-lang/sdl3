@@ -1,0 +1,1199 @@
+// SDL's events, each a struct of this binding's and a variant of `Event`, which `poll_event`
+// and `wait_event` give:
+//
+//     loop {
+//         let e = sdl::poll_event() or break
+//         switch e {
+//             case QuitEvent { running = false }
+//             case KeyboardEvent(k) { if k.down && k.key == sdl::Keycode::ESCAPE { running = false } }
+//             default {}
+//         }
+//     }
+//
+// SDL's text in an event, what was typed or a dropped file's path, is good only until it next
+// gathers events. Here it is copied as the event is read, so an `Event` may be kept.
+//
+// Not bound: `SDL_PeepEvents`, `SDL_FlushEvent`: the queue is read by `poll_event` and emptied
+// by `flush_events`.
+// Not bound: `SDL_PushEvent`, `SDL_RegisterEvents`: a program's own events are its own data,
+// in its own queue.
+// Not bound: `SDL_SetEventFilter`, `SDL_GetEventFilter`, `SDL_AddEventWatch`,
+// `SDL_RemoveEventWatch`, `SDL_FilterEvents`: SDL calls a filter on whatever thread sent the
+// event, with a pointer it keeps.
+// Not bound: `SDL_GetWindowFromEvent`: it lends a window another handle owns; an event has
+// its `window_id`.
+//
+// A member of SDL's event union is read where its `type` says SDL wrote it.
+
+/// `MouseMotionEvent::which` for a mouse a finger moved, SDL's `SDL_TOUCH_MOUSEID`.
+pub const TOUCH_MOUSEID: u32 = 0xFFFFFFFF
+
+/// `MouseMotionEvent::which` for a mouse a pen moved, SDL's `SDL_PEN_MOUSEID`.
+pub const PEN_MOUSEID: u32 = 0xFFFFFFFE
+
+/// The library's `SDL_QuitEvent`: the user asked to quit, by closing the last window or by
+/// the system's own way.
+pub struct QuitEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+}
+
+/// What an `AppEvent` says, on Android and iOS.
+pub enum AppEventKind {
+    /// The system is ending the program: save now.
+    TERMINATING
+    /// The system is short of memory: free what can be.
+    LOW_MEMORY
+    WILL_ENTER_BACKGROUND
+    DID_ENTER_BACKGROUND
+    WILL_ENTER_FOREGROUND
+    DID_ENTER_FOREGROUND
+}
+
+/// What the system says of the program's life, on Android and iOS: SDL's
+/// `SDL_EVENT_TERMINATING` and the rest.
+pub struct AppEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub kind:      AppEventKind
+}
+
+/// The user's preferred locales changed: `get_preferred_locales` again.
+pub struct LocaleChangedEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+}
+
+/// The system went light or dark: `get_system_theme` again.
+pub struct SystemThemeChangedEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+}
+
+/// The library's `SDL_DisplayEvent`.
+pub struct DisplayEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub display:   u32
+    pub event:     DisplayEventId
+    /// The new `DisplayOrientation`'s value, for `.ORIENTATION`.
+    pub data1: i32
+    pub data2: i32
+}
+
+/// The library's `SDL_WindowEvent`.
+pub struct WindowEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    /// `Window::id` of the window.
+    pub window_id: u32
+    pub event:     WindowEventId
+    /// The new x for `.MOVED`, and the new width for `.RESIZED` and `.PIXEL_SIZE_CHANGED`.
+    pub data1: i32
+    /// The new y, and the new height.
+    pub data2: i32
+}
+
+/// The library's `SDL_KeyboardDeviceEvent`: a keyboard plugged in or pulled out.
+pub struct KeyboardDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub added:     bool
+}
+
+/// The library's `SDL_KeyboardEvent`: a key pressed or released.
+pub struct KeyboardEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    /// `Window::id` of the window with the keyboard's focus.
+    pub window_id: u32
+    /// The keyboard, of `get_keyboards`; 0 if it is not known.
+    pub which: u32
+    pub down:  bool
+    /// Whether the system is repeating a key held down.
+    pub repeat: bool
+    /// Where the key is.
+    pub scancode: Scancode
+    /// What it types in the user's layout.
+    pub key:  Keycode
+    pub mods: KeyMod
+    /// The system's own number for the key.
+    pub raw: u16
+}
+
+/// The library's `SDL_TextEditingEvent`: what an input method is composing, not typed yet.
+pub struct TextEditingEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub text:      String
+    /// Where in `text` the cursor is, in characters, and how many are selected; -1 if it is
+    /// not known.
+    pub start:  i32
+    pub length: i32
+}
+
+/// The library's `SDL_TextEditingCandidatesEvent`: what an input method offers to choose from,
+/// for a program that draws the list itself.
+pub struct TextEditingCandidatesEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp:  u64
+    pub window_id:  u32
+    pub candidates: List<String>
+    pub selected:   usize?
+    pub horizontal: bool
+}
+
+/// The library's `SDL_TextInputEvent`: text typed, after `Window::start_text_input`.
+pub struct TextInputEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub text:      String
+}
+
+/// The user changed the keyboard's layout.
+pub struct KeymapChangedEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+}
+
+/// A phone's keyboard came up or went away.
+pub struct ScreenKeyboardEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub shown:     bool
+}
+
+/// The library's `SDL_MouseDeviceEvent`: a mouse plugged in or pulled out.
+pub struct MouseDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub added:     bool
+}
+
+/// The library's `SDL_MouseMotionEvent`.
+pub struct MouseMotionEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    /// The mouse, in relative mode; `TOUCH_MOUSEID` if a finger moved it, `PEN_MOUSEID` if a
+    /// pen did.
+    pub which: u32
+    /// The buttons held.
+    pub state: MouseButtons
+    pub x:     f32
+    pub y:     f32
+    /// How far it moved.
+    pub xrel: f32
+    pub yrel: f32
+}
+
+/// The library's `SDL_MouseButtonEvent`.
+pub struct MouseButtonEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    /// `none` for a button past the five with names, whose number is `number`.
+    pub button: MouseButton?
+    pub number: u8
+    pub down:   bool
+    /// 2 for a double click.
+    pub clicks: u8
+    pub x:      f32
+    pub y:      f32
+}
+
+/// The library's `SDL_MouseWheelEvent`.
+pub struct MouseWheelEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    /// Right is above 0.
+    pub x: f32
+    /// Away from the user is above 0.
+    pub y:         f32
+    pub direction: MouseWheelDirection
+    /// Where the mouse is.
+    pub mouse_x: f32
+    pub mouse_y: f32
+    /// `x` and `y` gathered up to whole notches.
+    pub integer_x: i32
+    pub integer_y: i32
+}
+
+/// The library's `SDL_JoyAxisEvent`.
+pub struct JoyAxisEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub axis:      u8
+    pub value:     i16
+}
+
+/// The library's `SDL_JoyBallEvent`.
+pub struct JoyBallEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub ball:      u8
+    pub xrel:      i16
+    pub yrel:      i16
+}
+
+/// The library's `SDL_JoyHatEvent`.
+pub struct JoyHatEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub hat:       u8
+    pub value:     Hat
+}
+
+/// The library's `SDL_JoyButtonEvent`.
+pub struct JoyButtonEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub button:    u8
+    pub down:      bool
+}
+
+/// The library's `SDL_JoyDeviceEvent`: a joystick plugged in, which `Joystick::open(which)` opens, or
+/// pulled out.
+pub struct JoyDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub added:     bool
+}
+
+/// The library's `SDL_JoyBatteryEvent`.
+pub struct JoyBatteryEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub state:     PowerState
+    pub percent:   i32
+}
+
+/// The library's `SDL_GamepadAxisEvent`.
+pub struct GamepadAxisEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub axis:      GamepadAxis
+    pub value:     i16
+}
+
+/// The library's `SDL_GamepadButtonEvent`.
+pub struct GamepadButtonEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub button:    GamepadButton
+    pub down:      bool
+}
+
+/// What happened to a gamepad.
+pub enum GamepadDeviceKind {
+    /// Plugged in: `Gamepad::open(which)` opens it.
+    ADDED
+    REMOVED
+    /// Its mapping changed.
+    REMAPPED
+}
+
+/// The library's `SDL_GamepadDeviceEvent`.
+pub struct GamepadDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub kind:      GamepadDeviceKind
+}
+
+/// What a finger did, on a touch screen or a gamepad's touchpad.
+pub enum FingerKind {
+    DOWN
+    MOTION
+    UP
+    /// The system took it over, as for a gesture of its own: not a tap.
+    CANCELED
+}
+
+/// The library's `SDL_GamepadTouchpadEvent`.
+pub struct GamepadTouchpadEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub kind:      FingerKind
+    pub touchpad:  i32
+    pub finger:    i32
+    /// 0 to 1, left to right.
+    pub x: f32
+    /// 0 to 1, top to bottom.
+    pub y:        f32
+    pub pressure: f32
+}
+
+/// The library's `SDL_GamepadSensorEvent`.
+pub struct GamepadSensorEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub sensor:    SensorType
+    pub data:      Vec3
+    /// The sensor's own clock, in nanoseconds.
+    pub sensor_timestamp: u64
+}
+
+/// What happened to an audio device.
+pub enum AudioDeviceKind {
+    ADDED
+    REMOVED
+    FORMAT_CHANGED
+}
+
+/// The library's `SDL_AudioDeviceEvent`.
+pub struct AudioDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub kind:      AudioDeviceKind
+    /// Whether it records, or plays.
+    pub recording: bool
+}
+
+/// The library's `SDL_TouchFingerEvent`.
+pub struct TouchFingerEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub kind:      FingerKind
+    pub touch_id:  u64
+    pub finger_id: u64
+    /// 0 to 1, across the window.
+    pub x:         f32
+    pub y:         f32
+    pub dx:        f32
+    pub dy:        f32
+    pub pressure:  f32
+    pub window_id: u32
+}
+
+/// Where a pinch is.
+pub enum PinchKind {
+    BEGIN
+    UPDATE
+    END
+}
+
+/// The library's `SDL_PinchFingerEvent`: two fingers spread or closed on a touchpad.
+pub struct PinchEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub kind:      PinchKind
+    /// Since the last: above 1 is zooming in.
+    pub scale:     f32
+    pub window_id: u32
+}
+
+/// The library's `SDL_ClipboardEvent`: the clipboard holds something else.
+pub struct ClipboardUpdateEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    /// Whether this program put it there.
+    pub owner:      bool
+    pub mime_types: List<String>
+}
+
+/// What a `DropEvent` says.
+pub enum DropKind {
+    /// Something is held over the window, and the drop begins.
+    BEGIN
+    /// It moved.
+    POSITION
+    /// A file was dropped: its path is `data`. One event for each.
+    FILE
+    /// Text was dropped: a line of it is `data`.
+    TEXT
+    /// That was all.
+    COMPLETE
+}
+
+/// The library's `SDL_DropEvent`: files or text dropped on a window.
+pub struct DropEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub kind:      DropKind
+    pub x:         f32
+    pub y:         f32
+    /// The program it came from, if the system says.
+    pub source: String?
+    pub data:   String?
+}
+
+/// An event this binding has no struct for: SDL's number for it, an `EventType`'s, or one a
+/// library over SDL's C registered.
+pub struct OtherEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp:  u64
+    pub event_type: u32
+}
+
+/// An event, by what it is.
+pub union Event {
+    QuitEvent
+    AppEvent
+    LocaleChangedEvent
+    SystemThemeChangedEvent
+    DisplayEvent
+    WindowEvent
+    KeyboardDeviceEvent
+    KeyboardEvent
+    TextEditingEvent
+    TextEditingCandidatesEvent
+    TextInputEvent
+    KeymapChangedEvent
+    ScreenKeyboardEvent
+    MouseDeviceEvent
+    MouseMotionEvent
+    MouseButtonEvent
+    MouseWheelEvent
+    JoyAxisEvent
+    JoyBallEvent
+    JoyHatEvent
+    JoyButtonEvent
+    JoyDeviceEvent
+    JoyBatteryEvent
+    GamepadAxisEvent
+    GamepadButtonEvent
+    GamepadDeviceEvent
+    GamepadTouchpadEvent
+    GamepadSensorEvent
+    AudioDeviceEvent
+    TouchFingerEvent
+    PinchEvent
+    ClipboardUpdateEvent
+    DropEvent
+    OtherEvent
+}
+
+/// An event as SDL wrote it, for a library over SDL's C that reads SDL's own, as Dear
+/// ImGui's SDL3 backend does: `event()` is it as the binding spells it, and `native()` is
+/// SDL's `SDL_Event`. It has copies of the text SDL's points to, so it may be kept.
+pub struct RawEvent {
+    pub(module) m: native::SDL_Event
+    /// A list of candidates or of the clipboard's kinds, which `m` is left without.
+    pub(module) m_list: List<String>
+    /// The copies the texts in `m` point to, null for none.
+    pub(module) m_text:   own ^mut i8
+    pub(module) m_source: own ^mut i8
+
+    /// The event, as `poll_event` gives it, its text copied.
+    pub fn event(&self) -> Event {
+        return event_from_c(&m, &m_list)
+    }
+
+    /// SDL's `const SDL_Event*`, good while this `RawEvent` is. A `TEXT_EDITING_CANDIDATES`
+    /// or `CLIPBOARD_UPDATE` in it has no list; `event()` has it.
+    pub fn native(&self) -> ^void in self {
+        let p: ^native::SDL_Event = &m
+        // The same pointer as another type.
+        return unsafe {
+            p as ^void
+        }
+    }
+
+    /// Generate an English description of an event.
+    ///
+    /// The library's `SDL_GetEventDescription`: `int SDL_GetEventDescription(const SDL_Event *event, char *buf, int buflen)`.
+    /// For a log: `"SDL_EVENT_QUIT (timestamp=...)"`.
+    #[main_thread]
+    pub fn description(&self) -> String {
+        let mut buffer = List<i8>()
+        buffer.resize(1024)
+        native::SDL_GetEventDescription(&m, &mut buffer[0], 1024)
+        // SDL ends what it writes with a zero.
+        return text_of(unsafe {
+            buffer[..].ptr as ^u8 as ^cstr
+        })
+    }
+}
+
+impl Drop for RawEvent {
+    #[main_thread]
+    fn drop(&mut self) {
+        native::SDL_free(unsafe {
+            m_text as ^mut void
+        })
+        native::SDL_free(unsafe {
+            m_source as ^mut void
+        })
+    }
+}
+
+/// SDL's event, which it has just given, with copies of its own of the text SDL lends.
+#[main_thread]
+fn raw_event(e: native::SDL_Event) -> RawEvent {
+    let mut c = e
+    let mut data: ^mut i8 = null
+    let mut source: ^mut i8 = null
+    // Each a member SDL wrote, and its text, which is null or ends at a zero.
+    unsafe {
+        if let t = EventType::from_value(e.type as i64) {
+            switch t {
+                case TEXT_EDITING {
+                    data = copy_of(e.edit.text)
+                    c.edit.text = data as ^u8 as ^cstr
+                }
+                case TEXT_INPUT {
+                    data = copy_of(e.text.text)
+                    c.text.text = data as ^u8 as ^cstr
+                }
+                case DROP_BEGIN, DROP_FILE, DROP_TEXT, DROP_COMPLETE, DROP_POSITION {
+                    data = copy_of(e.drop.data)
+                    source = copy_of(e.drop.source)
+                    c.drop.data = data as ^u8 as ^cstr
+                    c.drop.source = source as ^u8 as ^cstr
+                }
+                case TEXT_EDITING_CANDIDATES {
+                    c.edit_candidates.candidates = null
+                    c.edit_candidates.num_candidates = 0
+                }
+                case CLIPBOARD_UPDATE {
+                    c.clipboard.mime_types = null
+                    c.clipboard.num_mime_types = 0
+                }
+                default {}
+            }
+        }
+        // SDL's copies are the caller's to free.
+        return RawEvent{ m: c, m_list: list_of(&e), m_text: data, m_source: source }
+    }
+}
+
+/// SDL's copy of a text, or null for null.
+#[main_thread]
+fn copy_of(p: ^cstr) -> ^mut i8 {
+    if p == null {
+        return null
+    }
+    return native::SDL_strdup(p)
+}
+
+/// The list of texts an event lends, copied; empty for one with none.
+fn list_of(e: &native::SDL_Event) -> List<String> {
+    let mut out = List<String>()
+    // Each a member SDL wrote, with as many texts as it says.
+    unsafe {
+        if e.type == EventType::TEXT_EDITING_CANDIDATES as u32 && e.edit_candidates.candidates != null {
+            for i in 0..e.edit_candidates.num_candidates as usize {
+                out.push(text_of(e.edit_candidates.candidates[i]))
+            }
+        }
+        if e.type == EventType::CLIPBOARD_UPDATE as u32 && e.clipboard.mime_types != null {
+            for i in 0..e.clipboard.num_mime_types as usize {
+                out.push(text_of(e.clipboard.mime_types[i]))
+            }
+        }
+    }
+    return out
+}
+
+/// `poll_event`, keeping SDL's own event: for a library that reads it, a `RawEvent`.
+///
+/// The library's `SDL_PollEvent`: `bool SDL_PollEvent(SDL_Event *event)`.
+#[main_thread]
+pub fn poll_raw_event() -> RawEvent? {
+    let mut e: native::SDL_Event
+    if !native::SDL_PollEvent(&mut e) {
+        return none
+    }
+    return raw_event(e)
+}
+
+/// Poll for currently pending events.
+///
+/// The library's `SDL_PollEvent`: `bool SDL_PollEvent(SDL_Event *event)`.
+/// The next event, or `none` when there is none: a frame reads them all, `let e =
+/// sdl::poll_event() or break` in a `loop`.
+#[main_thread]
+pub fn poll_event() -> Event? {
+    let mut e: native::SDL_Event
+    if !native::SDL_PollEvent(&mut e) {
+        return none
+    }
+    return event_from_c(&e, &list_of(&e))
+}
+
+/// Wait indefinitely for the next available event.
+///
+/// The library's `SDL_WaitEvent`: `bool SDL_WaitEvent(SDL_Event *event)`.
+/// The next event, waiting for one.
+#[main_thread]
+pub fn wait_event() !-> Event {
+    let mut e: native::SDL_Event
+    if !native::SDL_WaitEvent(&mut e) {
+        return error("SDL_WaitEvent: {}", get_error())
+    }
+    return event_from_c(&e, &list_of(&e))
+}
+
+/// Wait until the specified timeout (in milliseconds) for the next available event.
+///
+/// The library's `SDL_WaitEventTimeout`: `bool SDL_WaitEventTimeout(SDL_Event *event, int timeoutMS)`.
+/// The next event, waiting up to `timeout` milliseconds for one; `none` if none came. Below 0
+/// it waits for as long as it takes.
+#[main_thread]
+pub fn wait_event_timeout(timeout: i32) -> Event? {
+    let mut e: native::SDL_Event
+    if !native::SDL_WaitEventTimeout(&mut e, timeout) {
+        return none
+    }
+    return event_from_c(&e, &list_of(&e))
+}
+
+/// Pump the event loop, gathering events from the input devices.
+///
+/// The library's `SDL_PumpEvents`: `void SDL_PumpEvents(void)`.
+/// `poll_event` and `wait_event` do this themselves; a program that reads the keyboard or
+/// the mouse's state without them calls it once a frame.
+#[main_thread]
+pub fn pump_events() {
+    native::SDL_PumpEvents()
+}
+
+/// Check for the existence of a certain event type in the event queue.
+///
+/// The library's `SDL_HasEvent`: `bool SDL_HasEvent(unsigned int type)`.
+#[main_thread]
+pub fn has_event(event: EventType) -> bool {
+    return native::SDL_HasEvent(event as u32)
+}
+
+/// Check for the existence of certain event types in the event queue.
+///
+/// The library's `SDL_HasEvents`: `bool SDL_HasEvents(unsigned int minType, unsigned int maxType)`.
+/// Whether any is waiting.
+#[main_thread]
+pub fn has_events() -> bool {
+    return native::SDL_HasEvents(native::SDL_EVENT_FIRST as u32, native::SDL_EVENT_LAST as u32)
+}
+
+/// Clear events of a range of types from the event queue.
+///
+/// The library's `SDL_FlushEvents`: `void SDL_FlushEvents(unsigned int minType, unsigned int maxType)`.
+/// Every event waiting, dropped.
+#[main_thread]
+pub fn flush_events() {
+    native::SDL_FlushEvents(native::SDL_EVENT_FIRST as u32, native::SDL_EVENT_LAST as u32)
+}
+
+/// Set the state of processing events by type.
+///
+/// The library's `SDL_SetEventEnabled`: `void SDL_SetEventEnabled(unsigned int type, bool enabled)`.
+/// Whether SDL sends events of a kind at all. Some are off from the start, as `.DROP_FILE`
+/// is on some systems.
+#[main_thread]
+pub fn set_event_enabled(event: EventType, enabled: bool) {
+    native::SDL_SetEventEnabled(event as u32, enabled)
+}
+
+/// Query the state of processing events by type.
+///
+/// The library's `SDL_EventEnabled`: `bool SDL_EventEnabled(unsigned int type)`.
+#[main_thread]
+pub fn event_enabled(event: EventType) -> bool {
+    return native::SDL_EventEnabled(event as u32)
+}
+
+/// An index SDL gives as -1 for none.
+fn some_index(i: i32) -> usize? {
+    if i < 0 {
+        return none
+    }
+    return i as usize
+}
+
+/// The binding's event for SDL's, with `list` the texts of one that has a list.
+fn event_from_c(e: &native::SDL_Event, list: &List<String>) -> Event {
+    let ts = e.common.timestamp
+    if let id = WindowEventId::from_value(e.type as i64) {
+        let m = unsafe {
+            e.window
+        }
+        return .WindowEvent{ timestamp: ts, window_id: m.windowID, event: id, data1: m.data1, data2: m.data2 }
+    }
+    if let id = DisplayEventId::from_value(e.type as i64) {
+        let m = unsafe {
+            e.display
+        }
+        return .DisplayEvent{ timestamp: ts, display: m.displayID, event: id, data1: m.data1, data2: m.data2 }
+    }
+    let other = Event::OtherEvent{ timestamp: ts, event_type: e.type }
+    let t = EventType::from_value(e.type as i64) or return other
+    switch t {
+        case QUIT {
+            return .QuitEvent{ timestamp: ts }
+        }
+        case TERMINATING {
+            return .AppEvent{ timestamp: ts, kind: .TERMINATING }
+        }
+        case LOW_MEMORY {
+            return .AppEvent{ timestamp: ts, kind: .LOW_MEMORY }
+        }
+        case WILL_ENTER_BACKGROUND {
+            return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_BACKGROUND }
+        }
+        case DID_ENTER_BACKGROUND {
+            return .AppEvent{ timestamp: ts, kind: .DID_ENTER_BACKGROUND }
+        }
+        case WILL_ENTER_FOREGROUND {
+            return .AppEvent{ timestamp: ts, kind: .WILL_ENTER_FOREGROUND }
+        }
+        case DID_ENTER_FOREGROUND {
+            return .AppEvent{ timestamp: ts, kind: .DID_ENTER_FOREGROUND }
+        }
+        case LOCALE_CHANGED {
+            return .LocaleChangedEvent{ timestamp: ts }
+        }
+        case SYSTEM_THEME_CHANGED {
+            return .SystemThemeChangedEvent{ timestamp: ts }
+        }
+        case KEYMAP_CHANGED {
+            return .KeymapChangedEvent{ timestamp: ts }
+        }
+        case SCREEN_KEYBOARD_SHOWN {
+            return .ScreenKeyboardEvent{ timestamp: ts, shown: true }
+        }
+        case SCREEN_KEYBOARD_HIDDEN {
+            return .ScreenKeyboardEvent{ timestamp: ts, shown: false }
+        }
+        case KEYBOARD_ADDED, KEYBOARD_REMOVED {
+            let m = unsafe {
+                e.kdevice
+            }
+            return .KeyboardDeviceEvent{ timestamp: ts, which: m.which, added: t == .KEYBOARD_ADDED }
+        }
+        case MOUSE_ADDED, MOUSE_REMOVED {
+            let m = unsafe {
+                e.mdevice
+            }
+            return .MouseDeviceEvent{ timestamp: ts, which: m.which, added: t == .MOUSE_ADDED }
+        }
+        case JOYSTICK_ADDED, JOYSTICK_REMOVED {
+            let m = unsafe {
+                e.jdevice
+            }
+            return .JoyDeviceEvent{ timestamp: ts, which: m.which, added: t == .JOYSTICK_ADDED }
+        }
+        case KEY_DOWN, KEY_UP {
+            let m = unsafe {
+                e.key
+            }
+            return .KeyboardEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                which: m.which,
+                down: m.down,
+                repeat: m.repeat,
+                scancode: Scancode::from_value(m.scancode as i64) or .UNKNOWN,
+                key: Keycode{ value: m.key },
+                mods: m.mod as KeyMod,
+                raw: m.raw,
+            }
+        }
+        case TEXT_EDITING {
+            let m = unsafe {
+                e.edit
+            }
+            return .TextEditingEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text), start: m.start, length: m.length }
+        }
+        case TEXT_EDITING_CANDIDATES {
+            let m = unsafe {
+                e.edit_candidates
+            }
+            return .TextEditingCandidatesEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                candidates: list.clone(),
+                selected: some_index(m.selected_candidate),
+                horizontal: m.horizontal,
+            }
+        }
+        case TEXT_INPUT {
+            let m = unsafe {
+                e.text
+            }
+            return .TextInputEvent{ timestamp: ts, window_id: m.windowID, text: text_of(m.text) }
+        }
+        case MOUSE_MOTION {
+            let m = unsafe {
+                e.motion
+            }
+            return .MouseMotionEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                which: m.which,
+                state: m.state as MouseButtons,
+                x: m.x,
+                y: m.y,
+                xrel: m.xrel,
+                yrel: m.yrel,
+            }
+        }
+        case MOUSE_BUTTON_DOWN, MOUSE_BUTTON_UP {
+            let m = unsafe {
+                e.button
+            }
+            return .MouseButtonEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                which: m.which,
+                button: MouseButton::from_value(m.button as i64),
+                number: m.button,
+                down: m.down,
+                clicks: m.clicks,
+                x: m.x,
+                y: m.y,
+            }
+        }
+        case MOUSE_WHEEL {
+            let m = unsafe {
+                e.wheel
+            }
+            return .MouseWheelEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                which: m.which,
+                x: m.x,
+                y: m.y,
+                direction: MouseWheelDirection::from_value(m.direction as i64) or .NORMAL,
+                mouse_x: m.mouse_x,
+                mouse_y: m.mouse_y,
+                integer_x: m.integer_x,
+                integer_y: m.integer_y,
+            }
+        }
+        case JOYSTICK_AXIS_MOTION {
+            let m = unsafe {
+                e.jaxis
+            }
+            return .JoyAxisEvent{ timestamp: ts, which: m.which, axis: m.axis, value: m.value }
+        }
+        case JOYSTICK_BALL_MOTION {
+            let m = unsafe {
+                e.jball
+            }
+            return .JoyBallEvent{ timestamp: ts, which: m.which, ball: m.ball, xrel: m.xrel, yrel: m.yrel }
+        }
+        case JOYSTICK_HAT_MOTION {
+            let m = unsafe {
+                e.jhat
+            }
+            return .JoyHatEvent{ timestamp: ts, which: m.which, hat: m.hat, value: m.value as Hat }
+        }
+        case JOYSTICK_BUTTON_DOWN, JOYSTICK_BUTTON_UP {
+            let m = unsafe {
+                e.jbutton
+            }
+            return .JoyButtonEvent{ timestamp: ts, which: m.which, button: m.button, down: m.down }
+        }
+        case JOYSTICK_BATTERY_UPDATED {
+            let m = unsafe {
+                e.jbattery
+            }
+            return .JoyBatteryEvent{
+                timestamp: ts,
+                which: m.which,
+                state: PowerState::from_value(m.state as i64) or .UNKNOWN,
+                percent: m.percent,
+            }
+        }
+        case GAMEPAD_AXIS_MOTION {
+            let m = unsafe {
+                e.gaxis
+            }
+            return .GamepadAxisEvent{
+                timestamp: ts,
+                which: m.which,
+                axis: GamepadAxis::from_value(m.axis as i64) or .INVALID,
+                value: m.value,
+            }
+        }
+        case GAMEPAD_BUTTON_DOWN, GAMEPAD_BUTTON_UP {
+            let m = unsafe {
+                e.gbutton
+            }
+            return .GamepadButtonEvent{
+                timestamp: ts,
+                which: m.which,
+                button: GamepadButton::from_value(m.button as i64) or .INVALID,
+                down: m.down,
+            }
+        }
+        case GAMEPAD_ADDED {
+            let m = unsafe {
+                e.gdevice
+            }
+            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED }
+        }
+        case GAMEPAD_REMOVED {
+            let m = unsafe {
+                e.gdevice
+            }
+            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED }
+        }
+        case GAMEPAD_REMAPPED {
+            let m = unsafe {
+                e.gdevice
+            }
+            return .GamepadDeviceEvent{ timestamp: ts, which: m.which, kind: .REMAPPED }
+        }
+        case GAMEPAD_TOUCHPAD_DOWN {
+            let m = unsafe {
+                e.gtouchpad
+            }
+            return .GamepadTouchpadEvent{
+                timestamp: ts,
+                which: m.which,
+                kind: .DOWN,
+                touchpad: m.touchpad,
+                finger: m.finger,
+                x: m.x,
+                y: m.y,
+                pressure: m.pressure,
+            }
+        }
+        case GAMEPAD_TOUCHPAD_MOTION {
+            let m = unsafe {
+                e.gtouchpad
+            }
+            return .GamepadTouchpadEvent{
+                timestamp: ts,
+                which: m.which,
+                kind: .MOTION,
+                touchpad: m.touchpad,
+                finger: m.finger,
+                x: m.x,
+                y: m.y,
+                pressure: m.pressure,
+            }
+        }
+        case GAMEPAD_TOUCHPAD_UP {
+            let m = unsafe {
+                e.gtouchpad
+            }
+            return .GamepadTouchpadEvent{
+                timestamp: ts,
+                which: m.which,
+                kind: .UP,
+                touchpad: m.touchpad,
+                finger: m.finger,
+                x: m.x,
+                y: m.y,
+                pressure: m.pressure,
+            }
+        }
+        case GAMEPAD_SENSOR_UPDATE {
+            let m = unsafe {
+                e.gsensor
+            }
+            return .GamepadSensorEvent{
+                timestamp: ts,
+                which: m.which,
+                sensor: SensorType::from_value(m.sensor as i64) or .INVALID,
+                data: Vec3{ x: m.data[0], y: m.data[1], z: m.data[2] },
+                sensor_timestamp: m.sensor_timestamp,
+            }
+        }
+        case AUDIO_DEVICE_ADDED {
+            let m = unsafe {
+                e.adevice
+            }
+            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .ADDED, recording: m.recording }
+        }
+        case AUDIO_DEVICE_REMOVED {
+            let m = unsafe {
+                e.adevice
+            }
+            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .REMOVED, recording: m.recording }
+        }
+        case AUDIO_DEVICE_FORMAT_CHANGED {
+            let m = unsafe {
+                e.adevice
+            }
+            return .AudioDeviceEvent{ timestamp: ts, which: m.which, kind: .FORMAT_CHANGED, recording: m.recording }
+        }
+        case FINGER_DOWN {
+            let m = unsafe {
+                e.tfinger
+            }
+            return .TouchFingerEvent{
+                timestamp: ts,
+                kind: .DOWN,
+                touch_id: m.touchID,
+                finger_id: m.fingerID,
+                x: m.x,
+                y: m.y,
+                dx: m.dx,
+                dy: m.dy,
+                pressure: m.pressure,
+                window_id: m.windowID,
+            }
+        }
+        case FINGER_MOTION {
+            let m = unsafe {
+                e.tfinger
+            }
+            return .TouchFingerEvent{
+                timestamp: ts,
+                kind: .MOTION,
+                touch_id: m.touchID,
+                finger_id: m.fingerID,
+                x: m.x,
+                y: m.y,
+                dx: m.dx,
+                dy: m.dy,
+                pressure: m.pressure,
+                window_id: m.windowID,
+            }
+        }
+        case FINGER_UP {
+            let m = unsafe {
+                e.tfinger
+            }
+            return .TouchFingerEvent{
+                timestamp: ts,
+                kind: .UP,
+                touch_id: m.touchID,
+                finger_id: m.fingerID,
+                x: m.x,
+                y: m.y,
+                dx: m.dx,
+                dy: m.dy,
+                pressure: m.pressure,
+                window_id: m.windowID,
+            }
+        }
+        case FINGER_CANCELED {
+            let m = unsafe {
+                e.tfinger
+            }
+            return .TouchFingerEvent{
+                timestamp: ts,
+                kind: .CANCELED,
+                touch_id: m.touchID,
+                finger_id: m.fingerID,
+                x: m.x,
+                y: m.y,
+                dx: m.dx,
+                dy: m.dy,
+                pressure: m.pressure,
+                window_id: m.windowID,
+            }
+        }
+        case PINCH_BEGIN {
+            let m = unsafe {
+                e.pinch
+            }
+            return .PinchEvent{ timestamp: ts, kind: .BEGIN, scale: m.scale, window_id: m.windowID }
+        }
+        case PINCH_UPDATE {
+            let m = unsafe {
+                e.pinch
+            }
+            return .PinchEvent{ timestamp: ts, kind: .UPDATE, scale: m.scale, window_id: m.windowID }
+        }
+        case PINCH_END {
+            let m = unsafe {
+                e.pinch
+            }
+            return .PinchEvent{ timestamp: ts, kind: .END, scale: m.scale, window_id: m.windowID }
+        }
+        case CLIPBOARD_UPDATE {
+            let m = unsafe {
+                e.clipboard
+            }
+            return .ClipboardUpdateEvent{ timestamp: ts, owner: m.owner, mime_types: list.clone() }
+        }
+        case DROP_BEGIN {
+            let m = unsafe {
+                e.drop
+            }
+            return .DropEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                kind: .BEGIN,
+                x: m.x,
+                y: m.y,
+                source: text_or_none(m.source),
+                data: text_or_none(m.data),
+            }
+        }
+        case DROP_POSITION {
+            let m = unsafe {
+                e.drop
+            }
+            return .DropEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                kind: .POSITION,
+                x: m.x,
+                y: m.y,
+                source: text_or_none(m.source),
+                data: text_or_none(m.data),
+            }
+        }
+        case DROP_FILE {
+            let m = unsafe {
+                e.drop
+            }
+            return .DropEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                kind: .FILE,
+                x: m.x,
+                y: m.y,
+                source: text_or_none(m.source),
+                data: text_or_none(m.data),
+            }
+        }
+        case DROP_TEXT {
+            let m = unsafe {
+                e.drop
+            }
+            return .DropEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                kind: .TEXT,
+                x: m.x,
+                y: m.y,
+                source: text_or_none(m.source),
+                data: text_or_none(m.data),
+            }
+        }
+        case DROP_COMPLETE {
+            let m = unsafe {
+                e.drop
+            }
+            return .DropEvent{
+                timestamp: ts,
+                window_id: m.windowID,
+                kind: .COMPLETE,
+                x: m.x,
+                y: m.y,
+                source: text_or_none(m.source),
+                data: text_or_none(m.data),
+            }
+        }
+        default {
+            return other
+        }
+    }
+}

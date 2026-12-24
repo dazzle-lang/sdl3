@@ -1,0 +1,601 @@
+// Streams of bytes: a file, or memory, read and written the same way. `std`'s own files do
+// for most programs; these are for what takes a stream, for a file inside an Android package,
+// and for numbers of either byte order.
+//
+// A stream is the program's and no part of SDL's: one still open when SDL quits goes on, and
+// closes when it is dropped. One in memory holds a copy of what it was made from, so nothing
+// has to outlive it.
+//
+// Not bound: `SDL_IOFromMem`, `SDL_IOFromConstMem`: a stream over memory that is not its own,
+// which `from_bytes` copies.
+// Not bound: `SDL_OpenIO`: a stream of the program's own functions, which SDL calls with a
+// pointer it keeps.
+// Not bound: `SDL_IOprintf`, `SDL_IOvprintf`: C's formatting; `write` takes Dazzle's.
+// Not bound: `SDL_SaveFile_IO`: `write`.
+
+/// A stream of bytes, closed when it goes out of scope.
+pub struct IoStream {
+    pub(module) m: own ^mut native::SDL_IOStream
+
+    /// Use this function to create a new SDL_IOStream structure for reading from and/or
+    /// writing to a named file.
+    ///
+    /// The library's `SDL_IOFromFile`: `SDL_IOStream *SDL_IOFromFile(const char *file, const char *mode)`.
+    /// `mode` is C's: `"rb"` reads, `"wb"` writes a new file, `"ab"` writes at the end of an
+    /// old one, `"r+b"` reads and writes.
+    #[main_thread]
+    pub fn open(file: &cstr, mode: &cstr) !-> IoStream {
+        return stream(native::SDL_IOFromFile(file, mode), "SDL_IOFromFile")
+    }
+
+    /// Use this function to create an SDL_IOStream that is backed by dynamically allocated
+    /// memory.
+    ///
+    /// The library's `SDL_IOFromDynamicMem`: `SDL_IOStream *SDL_IOFromDynamicMem(void)`.
+    /// Empty, and grows as it is written; `to_bytes` is what it holds.
+    #[main_thread]
+    pub fn memory() !-> IoStream {
+        return stream(native::SDL_IOFromDynamicMem(), "SDL_IOFromDynamicMem")
+    }
+
+    /// A stream in memory holding a copy of `bytes`, at its start.
+    #[main_thread]
+    pub fn from_bytes(bytes: &[]u8) !-> IoStream {
+        let mut io = IoStream::memory() or return
+        io.write(bytes) or return
+        io.seek(0, .SET) or return
+        return io
+    }
+
+    /// Close and free an allocated SDL_IOStream structure.
+    ///
+    /// The library's `SDL_CloseIO`: `bool SDL_CloseIO(SDL_IOStream *context)`.
+    /// What dropping it does, for a file whose last bytes the program must know are written:
+    /// SDL's error if they are not. After it the stream may only be dropped.
+    #[main_thread]
+    pub fn close(&mut self) !-> void {
+        self.live()
+        let ok = native::SDL_CloseIO(m)
+        m = null
+        if !ok {
+            return error("SDL_CloseIO: {}", get_error())
+        }
+    }
+
+    /// SDL's own, while it is open: every call to SDL about one goes through here.
+    pub(module) fn live(&self) -> ^mut native::SDL_IOStream in self {
+        if m == null {
+            panic!("sdl: this stream was closed")
+        }
+        // This handle's until it is closed or dropped.
+        return unsafe {
+            m as ^mut native::SDL_IOStream
+        }
+    }
+
+    /// Get the properties associated with an SDL_IOStream.
+    ///
+    /// The library's `SDL_GetIOProperties`: `unsigned int SDL_GetIOProperties(SDL_IOStream *context)`.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetIOProperties(self.live()))
+    }
+
+    /// Query the stream status of an SDL_IOStream.
+    ///
+    /// The library's `SDL_GetIOStatus`: `SDL_IOStatus SDL_GetIOStatus(SDL_IOStream *context)`.
+    /// After a `read` that gave less than was asked for: `.EOF` at the end.
+    #[main_thread]
+    pub fn status(&self) -> IoStatus {
+        return IoStatus::from_value(native::SDL_GetIOStatus(self.live()) as i64) or .ERROR
+    }
+
+    /// Use this function to get the size of the data stream in an SDL_IOStream.
+    ///
+    /// The library's `SDL_GetIOSize`: `long long SDL_GetIOSize(SDL_IOStream *context)`.
+    /// SDL's error for one with no size, as a pipe.
+    #[main_thread]
+    pub fn size(&self) !-> i64 {
+        let n = native::SDL_GetIOSize(self.live())
+        if n < 0 {
+            return error("SDL_GetIOSize: {}", get_error())
+        }
+        return n
+    }
+
+    /// Seek within an SDL_IOStream data stream.
+    ///
+    /// The library's `SDL_SeekIO`: `long long SDL_SeekIO(SDL_IOStream *context, long long offset, SDL_IOWhence whence)`.
+    /// Where it is now, from the start.
+    #[main_thread]
+    pub fn seek(&self, offset: i64, whence: IoWhence) !-> i64 {
+        let at = native::SDL_SeekIO(self.live(), offset, io_whence_to_c(whence))
+        if at < 0 {
+            return error("SDL_SeekIO: {}", get_error())
+        }
+        return at
+    }
+
+    /// Determine the current read/write offset in an SDL_IOStream data stream.
+    ///
+    /// The library's `SDL_TellIO`: `long long SDL_TellIO(SDL_IOStream *context)`.
+    #[main_thread]
+    pub fn tell(&self) !-> i64 {
+        let at = native::SDL_TellIO(self.live())
+        if at < 0 {
+            return error("SDL_TellIO: {}", get_error())
+        }
+        return at
+    }
+
+    /// Read from a data source.
+    ///
+    /// The library's `SDL_ReadIO`: `size_t SDL_ReadIO(SDL_IOStream *context, void *ptr, size_t size)`.
+    /// How many bytes it put in `into`, which may be fewer than fit; 0 at the end.
+    #[main_thread]
+    pub fn read(&self, into: &mut []u8) !-> usize {
+        // SDL writes at most `len` bytes, before the call returns.
+        let n = native::SDL_ReadIO(self.live(), unsafe {
+            into.ptr as ^mut void
+        }, into.len)
+        if n == 0 && into.len > 0 && self.status() != .EOF {
+            return error("SDL_ReadIO: {}", self.problem())
+        }
+        return n
+    }
+
+    /// Write to an SDL_IOStream data stream.
+    ///
+    /// The library's `SDL_WriteIO`: `size_t SDL_WriteIO(SDL_IOStream *context, const void *ptr, size_t size)`.
+    /// All of `bytes`, or SDL's error.
+    #[main_thread]
+    pub fn write(&self, bytes: &[]u8) !-> void {
+        // SDL reads `len` bytes, before the call returns.
+        let n = native::SDL_WriteIO(self.live(), unsafe {
+            bytes.ptr as ^void
+        }, bytes.len)
+        if n < bytes.len {
+            return error("SDL_WriteIO: {} of {} bytes written: {}", n, bytes.len, self.problem())
+        }
+    }
+
+    /// Flush any buffered data in the stream.
+    ///
+    /// The library's `SDL_FlushIO`: `bool SDL_FlushIO(SDL_IOStream *context)`.
+    #[main_thread]
+    pub fn flush(&self) !-> void {
+        if !native::SDL_FlushIO(self.live()) {
+            return error("SDL_FlushIO: {}", get_error())
+        }
+    }
+
+    /// Load all the data from an SDL data stream.
+    ///
+    /// The library's `SDL_LoadFile_IO`: `void *SDL_LoadFile_IO(SDL_IOStream *src, size_t *datasize, bool closeio)`.
+    /// From where it is to its end.
+    #[main_thread]
+    pub fn read_all(&self) !-> List<u8> {
+        let mut size: usize = 0
+        let p = native::SDL_LoadFile_IO(self.live(), &mut size, false)
+        if p == null {
+            return error("SDL_LoadFile_IO: {}", self.problem())
+        }
+        let bytes = take_bytes(p, size)
+        if self.status() == .ERROR {
+            return error("SDL_LoadFile_IO: {}", self.problem())
+        }
+        return bytes
+    }
+
+    /// All it holds, wherever it is, which it goes back to.
+    #[main_thread]
+    pub fn to_bytes(&self) !-> List<u8> {
+        let at = self.tell() or return
+        self.seek(0, .SET) or return
+        let bytes = self.read_all() or return
+        self.seek(at, .SET) or return
+        return bytes
+    }
+
+    /// Why the last call failed: SDL gives no error for a stream that has ended.
+    #[main_thread]
+    fn problem(&self) -> String {
+        return switch self.status() {
+            case EOF {
+                String("the stream has ended")
+            }
+            case READONLY {
+                String("the stream was opened to read only")
+            }
+            case WRITEONLY {
+                String("the stream was opened to write only")
+            }
+            default {
+                get_error()
+            }
+        }
+    }
+
+    /// Use this function to read a byte from an SDL_IOStream.
+    ///
+    /// The library's `SDL_ReadU8`: `bool SDL_ReadU8(SDL_IOStream *src, unsigned char *value)`.
+    #[main_thread]
+    pub fn read_u8(&self) !-> u8 {
+        let mut v: u8 = 0
+        if !native::SDL_ReadU8(self.live(), &mut v) {
+            return error("SDL_ReadU8: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read a signed byte from an SDL_IOStream.
+    ///
+    /// The library's `SDL_ReadS8`: `bool SDL_ReadS8(SDL_IOStream *src, char *value)`.
+    #[main_thread]
+    pub fn read_i8(&self) !-> i8 {
+        let mut v: i8 = 0
+        if !native::SDL_ReadS8(self.live(), &mut v) {
+            return error("SDL_ReadS8: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 16 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadU16LE`: `bool SDL_ReadU16LE(SDL_IOStream *src, unsigned short *value)`.
+    #[main_thread]
+    pub fn read_u16_le(&self) !-> u16 {
+        let mut v: u16 = 0
+        if !native::SDL_ReadU16LE(self.live(), &mut v) {
+            return error("SDL_ReadU16LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 16 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadS16LE`: `bool SDL_ReadS16LE(SDL_IOStream *src, short *value)`.
+    #[main_thread]
+    pub fn read_i16_le(&self) !-> i16 {
+        let mut v: i16 = 0
+        if !native::SDL_ReadS16LE(self.live(), &mut v) {
+            return error("SDL_ReadS16LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 16 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadU16BE`: `bool SDL_ReadU16BE(SDL_IOStream *src, unsigned short *value)`.
+    #[main_thread]
+    pub fn read_u16_be(&self) !-> u16 {
+        let mut v: u16 = 0
+        if !native::SDL_ReadU16BE(self.live(), &mut v) {
+            return error("SDL_ReadU16BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 16 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadS16BE`: `bool SDL_ReadS16BE(SDL_IOStream *src, short *value)`.
+    #[main_thread]
+    pub fn read_i16_be(&self) !-> i16 {
+        let mut v: i16 = 0
+        if !native::SDL_ReadS16BE(self.live(), &mut v) {
+            return error("SDL_ReadS16BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 32 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadU32LE`: `bool SDL_ReadU32LE(SDL_IOStream *src, unsigned int *value)`.
+    #[main_thread]
+    pub fn read_u32_le(&self) !-> u32 {
+        let mut v: u32 = 0
+        if !native::SDL_ReadU32LE(self.live(), &mut v) {
+            return error("SDL_ReadU32LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 32 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadS32LE`: `bool SDL_ReadS32LE(SDL_IOStream *src, int *value)`.
+    #[main_thread]
+    pub fn read_i32_le(&self) !-> i32 {
+        let mut v: i32 = 0
+        if !native::SDL_ReadS32LE(self.live(), &mut v) {
+            return error("SDL_ReadS32LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 32 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadU32BE`: `bool SDL_ReadU32BE(SDL_IOStream *src, unsigned int *value)`.
+    #[main_thread]
+    pub fn read_u32_be(&self) !-> u32 {
+        let mut v: u32 = 0
+        if !native::SDL_ReadU32BE(self.live(), &mut v) {
+            return error("SDL_ReadU32BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 32 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadS32BE`: `bool SDL_ReadS32BE(SDL_IOStream *src, int *value)`.
+    #[main_thread]
+    pub fn read_i32_be(&self) !-> i32 {
+        let mut v: i32 = 0
+        if !native::SDL_ReadS32BE(self.live(), &mut v) {
+            return error("SDL_ReadS32BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 64 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadU64LE`: `bool SDL_ReadU64LE(SDL_IOStream *src, unsigned long long *value)`.
+    #[main_thread]
+    pub fn read_u64_le(&self) !-> u64 {
+        let mut v: u64 = 0
+        if !native::SDL_ReadU64LE(self.live(), &mut v) {
+            return error("SDL_ReadU64LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 64 bits of little-endian data from an SDL_IOStream and return
+    /// in native format.
+    ///
+    /// The library's `SDL_ReadS64LE`: `bool SDL_ReadS64LE(SDL_IOStream *src, long long *value)`.
+    #[main_thread]
+    pub fn read_i64_le(&self) !-> i64 {
+        let mut v: i64 = 0
+        if !native::SDL_ReadS64LE(self.live(), &mut v) {
+            return error("SDL_ReadS64LE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 64 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadU64BE`: `bool SDL_ReadU64BE(SDL_IOStream *src, unsigned long long *value)`.
+    #[main_thread]
+    pub fn read_u64_be(&self) !-> u64 {
+        let mut v: u64 = 0
+        if !native::SDL_ReadU64BE(self.live(), &mut v) {
+            return error("SDL_ReadU64BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to read 64 bits of big-endian data from an SDL_IOStream and return in
+    /// native format.
+    ///
+    /// The library's `SDL_ReadS64BE`: `bool SDL_ReadS64BE(SDL_IOStream *src, long long *value)`.
+    #[main_thread]
+    pub fn read_i64_be(&self) !-> i64 {
+        let mut v: i64 = 0
+        if !native::SDL_ReadS64BE(self.live(), &mut v) {
+            return error("SDL_ReadS64BE: {}", self.problem())
+        }
+        return v
+    }
+
+    /// Use this function to write a byte to an SDL_IOStream.
+    ///
+    /// The library's `SDL_WriteU8`: `bool SDL_WriteU8(SDL_IOStream *dst, unsigned char value)`.
+    #[main_thread]
+    pub fn write_u8(&self, value: u8) !-> void {
+        if !native::SDL_WriteU8(self.live(), value) {
+            return error("SDL_WriteU8: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write a signed byte to an SDL_IOStream.
+    ///
+    /// The library's `SDL_WriteS8`: `bool SDL_WriteS8(SDL_IOStream *dst, char value)`.
+    #[main_thread]
+    pub fn write_i8(&self, value: i8) !-> void {
+        if !native::SDL_WriteS8(self.live(), value) {
+            return error("SDL_WriteS8: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 16 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU16LE`: `bool SDL_WriteU16LE(SDL_IOStream *dst, unsigned short value)`.
+    #[main_thread]
+    pub fn write_u16_le(&self, value: u16) !-> void {
+        if !native::SDL_WriteU16LE(self.live(), value) {
+            return error("SDL_WriteU16LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 16 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS16LE`: `bool SDL_WriteS16LE(SDL_IOStream *dst, short value)`.
+    #[main_thread]
+    pub fn write_i16_le(&self, value: i16) !-> void {
+        if !native::SDL_WriteS16LE(self.live(), value) {
+            return error("SDL_WriteS16LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 16 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU16BE`: `bool SDL_WriteU16BE(SDL_IOStream *dst, unsigned short value)`.
+    #[main_thread]
+    pub fn write_u16_be(&self, value: u16) !-> void {
+        if !native::SDL_WriteU16BE(self.live(), value) {
+            return error("SDL_WriteU16BE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 16 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS16BE`: `bool SDL_WriteS16BE(SDL_IOStream *dst, short value)`.
+    #[main_thread]
+    pub fn write_i16_be(&self, value: i16) !-> void {
+        if !native::SDL_WriteS16BE(self.live(), value) {
+            return error("SDL_WriteS16BE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 32 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU32LE`: `bool SDL_WriteU32LE(SDL_IOStream *dst, unsigned int value)`.
+    #[main_thread]
+    pub fn write_u32_le(&self, value: u32) !-> void {
+        if !native::SDL_WriteU32LE(self.live(), value) {
+            return error("SDL_WriteU32LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 32 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS32LE`: `bool SDL_WriteS32LE(SDL_IOStream *dst, int value)`.
+    #[main_thread]
+    pub fn write_i32_le(&self, value: i32) !-> void {
+        if !native::SDL_WriteS32LE(self.live(), value) {
+            return error("SDL_WriteS32LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 32 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU32BE`: `bool SDL_WriteU32BE(SDL_IOStream *dst, unsigned int value)`.
+    #[main_thread]
+    pub fn write_u32_be(&self, value: u32) !-> void {
+        if !native::SDL_WriteU32BE(self.live(), value) {
+            return error("SDL_WriteU32BE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 32 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS32BE`: `bool SDL_WriteS32BE(SDL_IOStream *dst, int value)`.
+    #[main_thread]
+    pub fn write_i32_be(&self, value: i32) !-> void {
+        if !native::SDL_WriteS32BE(self.live(), value) {
+            return error("SDL_WriteS32BE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 64 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU64LE`: `bool SDL_WriteU64LE(SDL_IOStream *dst, unsigned long long value)`.
+    #[main_thread]
+    pub fn write_u64_le(&self, value: u64) !-> void {
+        if !native::SDL_WriteU64LE(self.live(), value) {
+            return error("SDL_WriteU64LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 64 bits in native format to an SDL_IOStream as little-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS64LE`: `bool SDL_WriteS64LE(SDL_IOStream *dst, long long value)`.
+    #[main_thread]
+    pub fn write_i64_le(&self, value: i64) !-> void {
+        if !native::SDL_WriteS64LE(self.live(), value) {
+            return error("SDL_WriteS64LE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 64 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteU64BE`: `bool SDL_WriteU64BE(SDL_IOStream *dst, unsigned long long value)`.
+    #[main_thread]
+    pub fn write_u64_be(&self, value: u64) !-> void {
+        if !native::SDL_WriteU64BE(self.live(), value) {
+            return error("SDL_WriteU64BE: {}", self.problem())
+        }
+    }
+
+    /// Use this function to write 64 bits in native format to an SDL_IOStream as big-endian
+    /// data.
+    ///
+    /// The library's `SDL_WriteS64BE`: `bool SDL_WriteS64BE(SDL_IOStream *dst, long long value)`.
+    #[main_thread]
+    pub fn write_i64_be(&self, value: i64) !-> void {
+        if !native::SDL_WriteS64BE(self.live(), value) {
+            return error("SDL_WriteS64BE: {}", self.problem())
+        }
+    }
+}
+
+impl Drop for IoStream {
+    #[main_thread]
+    fn drop(&mut self) {
+        // SDL closes none itself, so one is closed after `quit` as before it.
+        if m != null {
+            native::SDL_CloseIO(m)
+        }
+    }
+}
+
+#[main_thread]
+fn stream(p: ^mut native::SDL_IOStream, what: &str) !-> IoStream {
+    if p == null {
+        return error("{}: {}", what, get_error())
+    }
+    // A stream SDL opened is the caller's to close.
+    return unsafe {
+        IoStream{ m: p }
+    }
+}
+
+// --- Whole files
+
+/// Load all the data from a file path.
+///
+/// The library's `SDL_LoadFile`: `void *SDL_LoadFile(const char *file, size_t *datasize)`.
+#[main_thread]
+pub fn load_file(file: &cstr) !-> List<u8> {
+    let mut size: usize = 0
+    let p = native::SDL_LoadFile(file, &mut size)
+    if p == null {
+        return error("SDL_LoadFile: {}", get_error())
+    }
+    return take_bytes(p, size)
+}
+
+/// Save all the data into a file path.
+///
+/// The library's `SDL_SaveFile`: `bool SDL_SaveFile(const char *file, const void *data, size_t datasize)`.
+/// In place of the file there was, if there was one.
+#[main_thread]
+pub fn save_file(file: &cstr, bytes: &[]u8) !-> void {
+    // SDL reads `len` bytes, before the call returns.
+    let ok = native::SDL_SaveFile(file, unsafe {
+        bytes.ptr as ^void
+    }, bytes.len)
+    if !ok {
+        return error("SDL_SaveFile: {}", get_error())
+    }
+}

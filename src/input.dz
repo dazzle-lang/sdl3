@@ -1,0 +1,373 @@
+// The keyboard, the mouse and its cursors, as their state is now; what changes comes as
+// events (`events.dz`). Typing text is a window's: `Window::start_text_input`.
+//
+// Not bound: `SDL_GetKeyboardFocus`, `SDL_GetMouseFocus`: each lends a window another handle
+// owns; `keyboard_focus` and `mouse_focus` give its `id`.
+// Not bound: `SDL_GetCursor`, `SDL_GetDefaultCursor`: each lends a cursor SDL owns;
+// `set_default_cursor` shows the default.
+// Not bound: `SDL_CreateColorCursor`, `SDL_CreateAnimatedCursor`: each takes an
+// `SDL_Surface`, bound in 0.2.
+// Not bound: `SDL_SetScancodeName`: SDL keeps the text it is given, and reads it for as long
+// as it runs.
+// Not bound: `SDL_SetRelativeMouseTransform`: SDL calls the transform for every motion the
+// system sends, with a pointer it keeps; a program scales a `MouseMotion`'s `dx` itself.
+
+// --- The keyboard
+
+/// Return whether a keyboard is currently connected.
+///
+/// The library's `SDL_HasKeyboard`: `bool SDL_HasKeyboard(void)`.
+#[main_thread]
+pub fn has_keyboard() -> bool {
+    return native::SDL_HasKeyboard()
+}
+
+/// Get a list of currently connected keyboards.
+///
+/// The library's `SDL_GetKeyboards`: `unsigned int *SDL_GetKeyboards(int *count)`.
+/// The ids an event's `which` gives.
+#[main_thread]
+pub fn get_keyboards() -> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetKeyboards(&mut n)
+    return take_ids(p, n)
+}
+
+/// Get the name of a keyboard.
+///
+/// The library's `SDL_GetKeyboardNameForID`: `const char *SDL_GetKeyboardNameForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_keyboard_name_for_id(id: u32) -> String? {
+    return text_or_none(native::SDL_GetKeyboardNameForID(id))
+}
+
+/// Get a snapshot of the current state of the keyboard.
+///
+/// The library's `SDL_GetKeyboardState`: `const bool *SDL_GetKeyboardState(int *numkeys)`.
+/// Whether the key is held now, as the last `poll_event` or `pump_events` saw it.
+#[main_thread]
+pub fn is_key_down(key: Scancode) -> bool {
+    let p = native::SDL_GetKeyboardState(null)
+    // SDL's array has an entry for every scancode, and is there before SDL starts and after.
+    return unsafe {
+        p[key as usize]
+    }
+}
+
+/// Clear the state of the keyboard.
+///
+/// The library's `SDL_ResetKeyboard`: `void SDL_ResetKeyboard(void)`.
+/// Every key up, as if released, with an event for each.
+#[main_thread]
+pub fn reset_keyboard() {
+    native::SDL_ResetKeyboard()
+}
+
+/// Get the current key modifier state for the keyboard.
+///
+/// The library's `SDL_GetModState`: `unsigned short SDL_GetModState(void)`.
+#[main_thread]
+pub fn get_mod_state() -> KeyMod {
+    return native::SDL_GetModState() as KeyMod
+}
+
+/// Set the current key modifier state for the keyboard.
+///
+/// The library's `SDL_SetModState`: `void SDL_SetModState(unsigned short modstate)`.
+/// What SDL thinks is held; the keyboard is not told.
+#[main_thread]
+pub fn set_mod_state(mods: KeyMod) {
+    native::SDL_SetModState(mods as u16)
+}
+
+/// Get the key code corresponding to the given scancode according to the current keyboard
+/// layout.
+///
+/// The library's `SDL_GetKeyFromScancode`: `unsigned int SDL_GetKeyFromScancode(SDL_Scancode scancode, unsigned short modstate, bool key_event)`.
+/// What the key at `scancode` types in the user's layout with `mods` held. `key_event` asks
+/// for the code a key event gives, which the user's settings may keep unshifted.
+#[main_thread]
+pub fn get_key_from_scancode(scancode: Scancode, mods: KeyMod, key_event: bool) -> Keycode {
+    return Keycode{ value: native::SDL_GetKeyFromScancode(scancode_to_c(scancode), mods as u16, key_event) }
+}
+
+/// Get the scancode corresponding to the given key code according to the current keyboard
+/// layout.
+///
+/// The library's `SDL_GetScancodeFromKey`: `SDL_Scancode SDL_GetScancodeFromKey(unsigned int key, unsigned short *modstate)`.
+/// Where the key that types `key` is in the user's layout, and what is held with it.
+#[main_thread]
+pub fn get_scancode_from_key(key: Keycode) -> (Scancode, KeyMod) {
+    let mut mods: u16 = 0
+    let c = native::SDL_GetScancodeFromKey(key.value, &mut mods)
+    return (Scancode::from_value(c as i64) or .UNKNOWN, mods as KeyMod)
+}
+
+/// Get a human-readable name for a scancode.
+///
+/// The library's `SDL_GetScancodeName`: `const char *SDL_GetScancodeName(SDL_Scancode scancode)`.
+/// Copied. Empty for one with no name.
+#[main_thread]
+pub fn get_scancode_name(scancode: Scancode) -> String {
+    return text_of(native::SDL_GetScancodeName(scancode_to_c(scancode)))
+}
+
+/// Get a scancode from a human-readable name.
+///
+/// The library's `SDL_GetScancodeFromName`: `SDL_Scancode SDL_GetScancodeFromName(const char *name)`.
+/// `.UNKNOWN` for a name SDL does not know.
+#[main_thread]
+pub fn get_scancode_from_name(name: &cstr) -> Scancode {
+    return Scancode::from_value(native::SDL_GetScancodeFromName(name) as i64) or .UNKNOWN
+}
+
+impl Keycode {
+    /// Get a human-readable name for a key.
+    ///
+    /// The library's `SDL_GetKeyName`: `const char *SDL_GetKeyName(unsigned int key)`.
+    /// Copied. Empty for a key with no name.
+    #[main_thread]
+    pub fn name(&self) -> String {
+        return text_of(native::SDL_GetKeyName(value))
+    }
+
+    /// Get a key code from a human-readable name.
+    ///
+    /// The library's `SDL_GetKeyFromName`: `unsigned int SDL_GetKeyFromName(const char *name)`.
+    /// `UNKNOWN` for a name SDL does not know.
+    #[main_thread]
+    pub fn from_name(name: &cstr) -> Keycode {
+        return Keycode{ value: native::SDL_GetKeyFromName(name) }
+    }
+}
+
+/// The window with the keyboard's focus, by `Window::id`; `none` if no window of the
+/// program's has it. SDL's `SDL_GetKeyboardFocus`.
+#[main_thread]
+pub fn keyboard_focus() -> u32? {
+    let w = native::SDL_GetKeyboardFocus()
+    if w == null {
+        return none
+    }
+    return native::SDL_GetWindowID(w)
+}
+
+/// Check whether the platform has screen keyboard support.
+///
+/// The library's `SDL_HasScreenKeyboardSupport`: `bool SDL_HasScreenKeyboardSupport(void)`.
+#[main_thread]
+pub fn has_screen_keyboard_support() -> bool {
+    return native::SDL_HasScreenKeyboardSupport()
+}
+
+// --- The mouse
+
+/// Return whether a mouse is currently connected.
+///
+/// The library's `SDL_HasMouse`: `bool SDL_HasMouse(void)`.
+#[main_thread]
+pub fn has_mouse() -> bool {
+    return native::SDL_HasMouse()
+}
+
+/// Get a list of currently connected mice.
+///
+/// The library's `SDL_GetMice`: `unsigned int *SDL_GetMice(int *count)`.
+/// The ids an event's `which` gives.
+#[main_thread]
+pub fn get_mice() -> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetMice(&mut n)
+    return take_ids(p, n)
+}
+
+/// Get the name of a mouse.
+///
+/// The library's `SDL_GetMouseNameForID`: `const char *SDL_GetMouseNameForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_mouse_name_for_id(id: u32) -> String? {
+    return text_or_none(native::SDL_GetMouseNameForID(id))
+}
+
+/// The mouse as `get_mouse_state` and its kind give it.
+pub struct MouseState {
+    pub x:       f32
+    pub y:       f32
+    pub buttons: MouseButtons
+}
+
+/// Query SDL's cache for the synchronous mouse button state and the window-relative SDL-cursor
+/// position.
+///
+/// The library's `SDL_GetMouseState`: `unsigned int SDL_GetMouseState(float *x, float *y)`.
+/// Where it is, in the window with its focus, and the buttons held.
+#[main_thread]
+pub fn get_mouse_state() -> MouseState {
+    let mut s = MouseState{ x: 0, y: 0, buttons: .{} }
+    s.buttons = native::SDL_GetMouseState(&mut s.x, &mut s.y) as MouseButtons
+    return s
+}
+
+/// Query the platform for the asynchronous mouse button state and the desktop-relative
+/// platform-cursor position.
+///
+/// The library's `SDL_GetGlobalMouseState`: `unsigned int SDL_GetGlobalMouseState(float *x, float *y)`.
+/// Where it is on the desktop, and the buttons held.
+#[main_thread]
+pub fn get_global_mouse_state() -> MouseState {
+    let mut s = MouseState{ x: 0, y: 0, buttons: .{} }
+    s.buttons = native::SDL_GetGlobalMouseState(&mut s.x, &mut s.y) as MouseButtons
+    return s
+}
+
+/// Query SDL's cache for the synchronous mouse button state and accumulated mouse delta since
+/// last call.
+///
+/// The library's `SDL_GetRelativeMouseState`: `unsigned int SDL_GetRelativeMouseState(float *x, float *y)`.
+/// How far it moved since the last call, in `x` and `y`, and the buttons held.
+#[main_thread]
+pub fn get_relative_mouse_state() -> MouseState {
+    let mut s = MouseState{ x: 0, y: 0, buttons: .{} }
+    s.buttons = native::SDL_GetRelativeMouseState(&mut s.x, &mut s.y) as MouseButtons
+    return s
+}
+
+/// The window with the mouse's focus, by `Window::id`; `none` if no window of the program's
+/// has it. SDL's `SDL_GetMouseFocus`.
+#[main_thread]
+pub fn mouse_focus() -> u32? {
+    let w = native::SDL_GetMouseFocus()
+    if w == null {
+        return none
+    }
+    return native::SDL_GetWindowID(w)
+}
+
+/// Move the mouse to the given position in global screen space.
+///
+/// The library's `SDL_WarpMouseGlobal`: `bool SDL_WarpMouseGlobal(float x, float y)`.
+#[main_thread]
+pub fn warp_mouse_global(at: Vec2) !-> void {
+    if !native::SDL_WarpMouseGlobal(at.x, at.y) {
+        return error("SDL_WarpMouseGlobal: {}", get_error())
+    }
+}
+
+/// Capture the mouse and to track input outside an SDL window.
+///
+/// The library's `SDL_CaptureMouse`: `bool SDL_CaptureMouse(bool enabled)`.
+/// The mouse's events kept coming to the program while it is outside the window, as while
+/// a button is held over it.
+#[main_thread]
+pub fn capture_mouse(enabled: bool) !-> void {
+    if !native::SDL_CaptureMouse(enabled) {
+        return error("SDL_CaptureMouse: {}", get_error())
+    }
+}
+
+/// Show the cursor.
+///
+/// The library's `SDL_ShowCursor`: `bool SDL_ShowCursor(void)`.
+#[main_thread]
+pub fn show_cursor() {
+    native::SDL_ShowCursor()
+}
+
+/// Hide the cursor.
+///
+/// The library's `SDL_HideCursor`: `bool SDL_HideCursor(void)`.
+#[main_thread]
+pub fn hide_cursor() {
+    native::SDL_HideCursor()
+}
+
+/// Return whether the cursor is currently being shown.
+///
+/// The library's `SDL_CursorVisible`: `bool SDL_CursorVisible(void)`.
+#[main_thread]
+pub fn cursor_visible() -> bool {
+    return native::SDL_CursorVisible()
+}
+
+/// A mouse cursor, destroyed when it goes out of scope. One shown when it is destroyed gives
+/// way to the default.
+pub struct Cursor {
+    pub(module) m:      own ^mut native::SDL_Cursor
+    pub(module) m_made: u64
+
+    /// Create a system cursor.
+    ///
+    /// The library's `SDL_CreateSystemCursor`: `SDL_Cursor *SDL_CreateSystemCursor(SDL_SystemCursor id)`.
+    #[main_thread]
+    pub fn system(id: SystemCursor) !-> Cursor {
+        return cursor(native::SDL_CreateSystemCursor(system_cursor_to_c(id)), "SDL_CreateSystemCursor")
+    }
+
+    /// Create a cursor using the specified bitmap data and mask (in MSB format).
+    ///
+    /// The library's `SDL_CreateCursor`: `SDL_Cursor *SDL_CreateCursor(const unsigned char *data, const unsigned char *mask, int w, int h, int hot_x, int hot_y)`.
+    /// A cursor of black, white and clear pixels, one bit each in `data` and `mask`, from the
+    /// left, a row filled up to a whole byte: 1 and 1 is black, 0 and 1 white, 0 and 0 clear.
+    /// Its point at `hot_x`, `hot_y` is where the mouse is. An error if either has fewer
+    /// bytes than `w` and `h` ask for, which SDL would read past.
+    #[main_thread]
+    pub fn create(data: &[]u8, mask: &[]u8, w: i32, h: i32, hot_x: i32, hot_y: i32) !-> Cursor {
+        if w <= 0 || h <= 0 {
+            return error("SDL_CreateCursor: a cursor is {} by {}", w, h)
+        }
+        let need = (w as usize + 7) / 8 * h as usize
+        if data.len < need || mask.len < need {
+            return error("SDL_CreateCursor: {} by {} takes {} bytes of data and of mask", w, h, need)
+        }
+        return cursor(native::SDL_CreateCursor(data.ptr, mask.ptr, w, h, hot_x, hot_y), "SDL_CreateCursor")
+    }
+
+    /// Set the active cursor.
+    ///
+    /// The library's `SDL_SetCursor`: `bool SDL_SetCursor(SDL_Cursor *cursor)`.
+    /// Shown, until another is, or until it is destroyed.
+    #[main_thread]
+    pub fn set(&self) !-> void {
+        must_live(.VIDEO, m_made, "cursor")
+        // SDL keeps the cursor it shows, and `SDL_DestroyCursor` shows the default in its
+        // place before it frees it: nothing reaches it after.
+        let ok = unsafe {
+            native::SDL_SetCursor(m)
+        }
+        if !ok {
+            return error("SDL_SetCursor: {}", get_error())
+        }
+    }
+}
+
+impl Drop for Cursor {
+    /// Free a previously-created cursor.
+    ///
+    /// The library's `SDL_DestroyCursor`: `void SDL_DestroyCursor(SDL_Cursor *cursor)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.VIDEO, m_made) {
+            native::SDL_DestroyCursor(m)
+        }
+    }
+}
+
+#[main_thread]
+fn cursor(p: ^mut native::SDL_Cursor, what: &str) !-> Cursor {
+    if p == null {
+        return error("{}: {}", what, get_error())
+    }
+    // A cursor SDL made is the caller's to destroy.
+    return unsafe {
+        Cursor{ m: p, m_made: era(.VIDEO) }
+    }
+}
+
+/// The system's own cursor shown, SDL's `SDL_SetCursor(SDL_GetDefaultCursor())`.
+#[main_thread]
+pub fn set_default_cursor() {
+    // The default is SDL's, alive while SDL is.
+    unsafe {
+        native::SDL_SetCursor(native::SDL_GetDefaultCursor())
+    }
+}

@@ -1,0 +1,915 @@
+// The binding over SDL, run with no screen, sound card or pad: SDL's `dummy` video and audio
+// drivers, a virtual gamepad, and events put in SDL's own queue. `dz test`.
+//
+// What a program does wrong and is stopped for, at compile time or as it runs, is under
+// misuse/, for a test here cannot panic and pass.
+
+#[main_thread]
+fn start(flags: InitFlags) {
+    set_hint(HINT_VIDEO_DRIVER, "dummy")
+    set_hint(HINT_AUDIO_DRIVER, "dummy")
+    init(flags) or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+#[main_thread]
+fn test_window() -> Window {
+    return Window::create("test", 64, 48, .{ .HIDDEN }) or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// Drops what it is given, where a test wants it gone.
+fn end<T>(_x: T) {}
+
+// --- What SDL is
+
+#[test]
+fn sdl_says_what_it_is() {
+    let v = get_version()
+    assert(v.major == 3 && v.minor == 4)
+    assert(get_platform().byte_len > 0 && get_revision().byte_len > 0)
+    assert(get_num_logical_cpu_cores() > 0 && get_system_ram() > 0)
+}
+
+#[test]
+fn parts_start_and_stop() {
+    start(.{ .VIDEO })
+    let on = was_init(.{ .VIDEO, .AUDIO })
+    assert(on.has(.VIDEO) && !on.has(.AUDIO))
+    init_sub_system(.{ .AUDIO }) or panic!("{}", get_error())
+    assert((get_current_audio_driver() or String()).as_str() == "dummy")
+    quit_sub_system(.{ .AUDIO })
+    assert(get_current_audio_driver() == none)
+    assert((get_current_video_driver() or String()).as_str() == "dummy")
+    quit()
+    assert(get_current_video_driver() == none)
+}
+
+#[test]
+fn an_unknown_driver_is_sdl_s_error() {
+    set_hint(HINT_VIDEO_DRIVER, "no such driver")
+    let mut text = String()
+    init(.{ .VIDEO }) or { e ->
+        text = String(e.message)
+    }
+    assert(text.as_str().starts_with("SDL_Init: "))
+    assert(text.len() > 10)
+    quit()
+}
+
+#[test]
+fn hints_are_read_back() {
+    assert(set_hint("DZ_TEST_HINT", "1") && get_hint_boolean("DZ_TEST_HINT", false))
+    assert((get_hint("DZ_TEST_HINT") or String()).as_str() == "1")
+    reset_hint("DZ_TEST_HINT")
+    assert(get_hint("DZ_TEST_HINT") == none && get_hint_boolean("DZ_TEST_HINT", true))
+}
+
+#[test]
+fn time_moves_and_dates_convert() {
+    let a = get_ticks_ns()
+    delay(2)
+    assert(get_ticks_ns() - a >= 2000000)
+    let d = time_to_date_time(1000000000000000000, false) or panic!("{}", get_error())
+    assert(d.year == 2001 && d.month == 9 && d.day == 9 && d.hour == 1 && d.minute == 46 && d.second == 40)
+    assert((date_time_to_time(d) or 0) == 1000000000000000000)
+    assert((get_days_in_month(2024, 2) or 0) == 29)
+    assert(bad_month())
+}
+
+#[main_thread]
+fn bad_month() -> bool {
+    get_days_in_month(2024, 13) or return true
+    return false
+}
+
+#[test]
+fn rectangles_meet_and_join() {
+    let a = Rect{ x: 0, y: 0, w: 10, h: 10 }
+    let b = Rect{ x: 5, y: 5, w: 10, h: 10 }
+    assert(a.contains(Vec2i{ x: 9, y: 9 }) && !a.contains(Vec2i{ x: 10, y: 0 }))
+    assert(a.has_intersection(b) && !a.has_intersection(Rect{ x: 20, y: 0, w: 1, h: 1 }))
+    assert((a.intersect(b) or panic!("apart")) == Rect{ x: 5, y: 5, w: 5, h: 5 })
+    assert(a.intersect(Rect{ x: 20, y: 0, w: 1, h: 1 }) == none)
+    assert(a.united(b) == Rect{ x: 0, y: 0, w: 15, h: 15 })
+    let points: [3]Vec2i = [Vec2i{ x: 1, y: 2 }, Vec2i{ x: 4, y: -1 }, Vec2i{ x: 3, y: 3 }]
+    assert((Rect::enclose(&points, none) or panic!("none")) == Rect{ x: 1, y: -1, w: 4, h: 5 })
+    let empty: [0]Vec2i = []
+    assert(Rect::enclose(&empty, none) == none)
+    let (p, q) = a.clip_line(Vec2i{ x: -5, y: 5 }, Vec2i{ x: 20, y: 5 }) or panic!("no line")
+    assert(p == Vec2i{ x: 0, y: 5 } && q == Vec2i{ x: 9, y: 5 })
+    let f = FRect{ x: 0, y: 0, w: 1, h: 1 }
+    // SDL 3's float rectangles have their right and bottom edges too.
+    assert(f.contains(Vec2{ x: 1, y: 1 }) && f.intersect(FRect{ x: 2, y: 2, w: 1, h: 1 }) == none)
+}
+
+// --- Windows
+
+#[test]
+fn a_window_is_made_changed_and_found_by_its_number() {
+    start(.{ .VIDEO })
+    {
+        let w = test_window()
+        assert(w.id() != 0 && w.native() != null)
+        assert(w.title().as_str() == "test")
+        w.set_title("other")
+        assert(w.title().as_str() == "other")
+        w.set_size(100, 80) or panic!("{}", get_error())
+        w.sync()
+        let (x, y) = w.size()
+        assert(x == 100 && y == 80)
+        assert(w.flags().has(.HIDDEN))
+        assert(w.mouse_rect() == none)
+        assert(w.display() != none)
+        assert((get_displays() or List<u32>()).len() > 0)
+    }
+    quit()
+}
+
+#[test]
+fn a_shared_window_stays_open_after_the_first_is_dropped() {
+    start(.{ .VIDEO })
+    let shared = {
+        let w = test_window()
+        w.share()
+    }
+    let id = shared.id()
+    assert(id != 0 && shared.title().as_str() == "test")
+    end(shared)
+    assert(native::SDL_GetWindowFromID(id) == null)
+    quit()
+}
+
+/// SDL's `offscreen` driver has OpenGL where the machine has EGL, and this ends early where it
+/// has not.
+#[test]
+fn a_context_keeps_its_window_open() {
+    set_hint(HINT_VIDEO_DRIVER, "offscreen")
+    init(.{ .VIDEO }) or {
+        ignore
+        return
+    }
+    gl_set_attribute(.CONTEXT_MAJOR_VERSION, 3) or panic!("{}", get_error())
+    let w = Window::create("gl", 16, 16, .{ .OPENGL, .HIDDEN }) or return quit()
+    let id = w.id()
+    let context = w.gl_create_context() or return quit()
+    context.make_current(&w) or panic!("{}", get_error())
+    assert((gl_get_attribute(.CONTEXT_MAJOR_VERSION) or 0) >= 3)
+    assert(gl_get_proc_address("glClear") != null)
+    end(w)
+    assert(native::SDL_GetWindowFromID(id) != null)
+    end(context)
+    assert(native::SDL_GetWindowFromID(id) == null)
+    quit()
+}
+
+#[test]
+fn windows_keep_their_parents_and_no_window_its_own() {
+    start(.{ .VIDEO })
+    let a = test_window()
+    let b = test_window()
+    assert(refuses_itself(&a))
+    // The dummy driver has no parents: SDL says so, and nothing is kept.
+    b.set_parent(&a) or {
+        ignore
+    }
+    let id = a.id()
+    end(a)
+    b.set_parent(none) or {
+        ignore
+    }
+    assert(native::SDL_GetWindowFromID(id) == null)
+    quit()
+}
+
+#[main_thread]
+fn refuses_itself(w: &Window) -> bool {
+    w.set_parent(w) or return true
+    return false
+}
+
+#[test]
+fn handles_dropped_after_quit_are_left_to_sdl() {
+    start(.{ .VIDEO, .AUDIO, .GAMEPAD })
+    let w = test_window()
+    let bits: [8]u8
+    let cursor = Cursor::create(&bits, &bits, 8, 8, 0, 0) or panic!("{}", get_error())
+    cursor.set() or panic!("{}", get_error())
+    let device = AudioDevice::open(DEFAULT_PLAYBACK, none) or panic!("{}", get_error())
+    let stream = AudioStream::open(DEFAULT_PLAYBACK, AudioSpec{}) or panic!("{}", get_error())
+    let props = w.properties()
+    let id = attach_virtual_joystick(&VirtualJoystick{}) or panic!("{}", get_error())
+    let pad = Gamepad::open(id) or panic!("{}", get_error())
+    quit()
+    // The window's properties went with it.
+    assert(props.names().is_empty())
+    let _ = w
+    let _ = cursor
+    let _ = device
+    let _ = stream
+    let _ = pad
+}
+
+#[test]
+fn a_new_start_does_not_bring_old_handles_back() {
+    start(.{ .VIDEO })
+    let old = test_window()
+    quit()
+    start(.{ .VIDEO })
+    let new = test_window()
+    // SDL may have given the new window the old one's memory: dropping the old leaves it.
+    end(old)
+    assert(new.title().as_str() == "test")
+    quit()
+}
+
+#[test]
+fn no_context_without_opengl() {
+    start(.{ .VIDEO })
+    let w = test_window()
+    assert(no_context(&w))
+    assert(!gl_extension_supported("GL_ARB_no_such") && gl_get_proc_address("glClear") == null)
+    quit()
+}
+
+#[main_thread]
+fn no_context(w: &Window) -> bool {
+    let _ = w.gl_create_context() or return true
+    return false
+}
+
+// --- Events
+
+fn event_of(t: EventType) -> native::SDL_Event {
+    let mut e: native::SDL_Event
+    e.type = t as u32
+    return e
+}
+
+#[main_thread]
+fn send(e: &mut native::SDL_Event) {
+    assert(native::SDL_PushEvent(e))
+}
+
+#[test]
+fn quit_is_an_event() {
+    start(.{ .VIDEO })
+    flush_events()
+    assert(!has_events() && poll_event() == none)
+    let mut e = event_of(.QUIT)
+    send(&mut e)
+    assert(has_event(.QUIT))
+    let mut seen = false
+    switch wait_event() or panic!("{}", get_error()) {
+        case QuitEvent(q) {
+            seen = q.timestamp > 0
+        }
+        default {}
+    }
+    assert(seen && wait_event_timeout(1) == none)
+    quit()
+}
+
+#[test]
+fn events_have_what_sdl_wrote() {
+    start(.{ .VIDEO })
+    flush_events()
+    let mut e = event_of(.KEY_DOWN)
+    e.key.windowID = 7
+    e.key.scancode = .SDL_SCANCODE_A
+    e.key.key = 97
+    e.key.down = true
+    e.key.mod = native::SDL_KMOD_LSHIFT as u16
+    send(&mut e)
+    e = event_of(.MOUSE_MOTION)
+    e.motion.x = 1.5
+    e.motion.yrel = -2
+    send(&mut e)
+    e = event_of(.MOUSE_BUTTON_DOWN)
+    e.button.button = 9
+    send(&mut e)
+    e = event_of(.GAMEPAD_AXIS_MOTION)
+    e.gaxis.which = 3
+    e.gaxis.axis = 1
+    e.gaxis.value = -32768
+    send(&mut e)
+    e = event_of(.WINDOW_RESIZED)
+    e.window.data1 = 640
+    e.window.data2 = 480
+    send(&mut e)
+    e = event_of(.PEN_DOWN)
+    send(&mut e)
+
+    let mut seen = 0
+    loop {
+        let got = poll_event() or break
+        switch got {
+            case KeyboardEvent(k) {
+                assert(k.window_id == 7 && k.scancode == .A && k.key == Keycode::A && k.down && !k.repeat)
+                assert(k.mods.has(.LSHIFT) && !k.mods.has(.RSHIFT))
+                seen += 1
+            }
+            case MouseMotionEvent(m) {
+                assert(m.x == 1.5 && m.yrel == -2)
+                seen += 1
+            }
+            case MouseButtonEvent(b) {
+                assert(b.button == none && b.number == 9)
+                seen += 1
+            }
+            case GamepadAxisEvent(a) {
+                assert(a.which == 3 && a.axis == .LEFTY && a.value == -32768)
+                seen += 1
+            }
+            case WindowEvent(w) {
+                assert(w.event == .RESIZED && w.data1 == 640 && w.data2 == 480)
+                seen += 1
+            }
+            case OtherEvent(o) {
+                assert(o.event_type == EventType::PEN_DOWN as u32)
+                seen += 1
+            }
+            default {}
+        }
+    }
+    assert(seen == 6)
+    quit()
+}
+
+#[test]
+fn text_in_an_event_is_kept_past_sdl_s_own() {
+    start(.{ .VIDEO })
+    flush_events()
+    let mut kept = List<Event>()
+    let mut raws = List<RawEvent>()
+    {
+        // SDL's memory, for as long as this block.
+        let text = native::SDL_strdup("dropped here")
+        let mut e = event_of(.DROP_TEXT)
+        e.drop.data = unsafe {
+            text as ^u8 as ^cstr
+        }
+        send(&mut e)
+        send(&mut e)
+        kept.push(poll_event() or panic!("no event"))
+        raws.push(poll_raw_event() or panic!("no event"))
+        native::SDL_free(unsafe {
+            text as ^mut void
+        })
+    }
+    kept.push(raws[0].event())
+    kept.push(raws[0].event())
+    let mut read = 0
+    for &e in kept {
+        switch e {
+            case DropEvent(&d) {
+                assert(d.kind == .TEXT && d.source == none)
+                assert((d.data.clone() or String()).as_str() == "dropped here")
+                read += 1
+            }
+            default {}
+        }
+    }
+    assert(read == 3 && raws[0].native() != null)
+    assert(raws[0].description().len() > 0)
+    quit()
+}
+
+#[test]
+fn a_clipboard_event_lists_its_kinds() {
+    start(.{ .VIDEO })
+    flush_events()
+    set_clipboard_text("hello") or panic!("{}", get_error())
+    let mut seen = false
+    loop {
+        let e = poll_raw_event() or break
+        switch e.event() {
+            case ClipboardUpdateEvent(&c) {
+                seen = c.owner && c.mime_types.len() > 0
+            }
+            default {}
+        }
+    }
+    assert(seen)
+    assert(get_clipboard_text().as_str() == "hello" && has_clipboard_text())
+    let data = get_clipboard_data("text/plain;charset=utf-8") or panic!("no text")
+    assert(data.len() == 5 && data[0] == 104)
+    clear_clipboard_data() or panic!("{}", get_error())
+    assert(!has_clipboard_text() && get_clipboard_data("text/plain;charset=utf-8") == none)
+    quit()
+}
+
+#[test]
+fn nothing_waits_for_ever_after_quit() {
+    start(.{ .VIDEO })
+    quit()
+    assert(poll_event() == none && wait_event_timeout(1) == none)
+}
+
+// --- Keyboard, mouse and pads
+
+#[test]
+fn keys_have_names() {
+    start(.{ .VIDEO })
+    assert(get_scancode_name(.A).as_str() == "A" && get_scancode_from_name("Space") == .SPACE)
+    assert(Keycode::ESCAPE.name().as_str() == "Escape" && Keycode::from_name("Escape") == Keycode::ESCAPE)
+    assert(get_key_from_scancode(.A, .{}, false) == Keycode::A)
+    assert(!is_key_down(.A))
+    let m = get_mouse_state()
+    assert(!m.buttons.has(.LEFT) && !m.buttons.has(.RIGHT))
+    quit()
+}
+
+#[test]
+fn a_cursor_s_bits_are_measured() {
+    start(.{ .VIDEO })
+    let bits: [8]u8
+    let short: [7]u8
+    assert(makes_cursor(&bits, &bits, 8, 8, 0) && !makes_cursor(&short, &bits, 8, 8, 0))
+    assert(!makes_cursor(&bits, &bits, 8, 8, 8) && !makes_cursor(&bits, &bits, -8, -8, 0))
+    quit()
+}
+
+#[main_thread]
+fn makes_cursor(data: &[]u8, mask: &[]u8, w: i32, h: i32, hot: i32) -> bool {
+    let _ = Cursor::create(data, mask, w, h, hot, 0) or return false
+    return true
+}
+
+#[test]
+fn a_virtual_gamepad_is_read_as_any_other() {
+    start(.{ .GAMEPAD })
+    flush_events()
+    let mut v = VirtualJoystick{ name: String("Test pad"), vendor: 0x1234, product: 0x5678 }
+    v.touchpads.push(2)
+    v.sensors.push(VirtualSensor{ kind: .GYRO, rate: 100 })
+    let id = attach_virtual_joystick(&v) or panic!("{}", get_error())
+    assert(is_joystick_virtual(id) && is_gamepad(id))
+    let mut found = false
+    loop {
+        let e = poll_event() or break
+        switch e {
+            case GamepadDeviceEvent(g) {
+                found = found || g.which == id && g.kind == .ADDED
+            }
+            default {}
+        }
+    }
+    assert(found)
+    {
+        let stick = Joystick::open(id) or panic!("{}", get_error())
+        let pad = Gamepad::open(id) or panic!("{}", get_error())
+        assert((pad.name() or String()).as_str() == "Test pad" && pad.connected())
+        assert(stick.num_axes() == 6 && stick.num_buttons() == 15 && pad.vendor() == 0x1234)
+        stick.set_virtual_button(GamepadButton::SOUTH as i32, true) or panic!("{}", get_error())
+        stick.set_virtual_axis(GamepadAxis::LEFTX as i32, 12345) or panic!("{}", get_error())
+        stick.set_virtual_touchpad(0, 1, true, Vec2{ x: 0.25, y: 0.75 }, 1.0) or panic!("{}", get_error())
+        update_gamepads()
+        assert(pad.button(.SOUTH) && !pad.button(.EAST) && pad.axis(.LEFTX) == 12345)
+        assert(pad.num_touchpads() == 1 && pad.num_touchpad_fingers(0) == 2)
+        let f = pad.touchpad_finger(0, 1) or panic!("no finger")
+        assert(f.down && f.x == 0.25)
+        assert(pad.touchpad_finger(0, 2) == none && pad.touchpad_finger(-1, 0) == none)
+        assert(pad.has_sensor(.GYRO) && !pad.has_sensor(.ACCEL))
+        // No axis below the first or past the last.
+        assert(stick.axis(-1) == 0 && stick.axis(6) == 0 && !stick.button(99) && !stick.button(-1))
+        assert(pad.axis(.INVALID) == 0 && !pad.button(.INVALID))
+        // A pad opened twice is one of SDL's, counted: closing one leaves the other.
+        {
+            let again = Gamepad::open(id) or panic!("{}", get_error())
+            assert(again.id() == id)
+        }
+        assert(pad.button(.SOUTH))
+        detach_virtual_joystick(id) or panic!("{}", get_error())
+        update_gamepads()
+        assert(!pad.connected() && !pad.button(.SOUTH))
+    }
+    assert(!opens(id))
+    quit()
+}
+
+#[main_thread]
+fn opens(id: u32) -> bool {
+    let _ = Gamepad::open(id) or return false
+    return true
+}
+
+#[test]
+fn a_guid_is_text_and_back() {
+    let g = Guid::from_text("030000004c050000c405000000010000")
+    assert(g.text().as_str() == "030000004c050000c405000000010000")
+    let i = get_joystick_guid_info(g)
+    assert(i.vendor == 0x054c && i.product == 0x05c4)
+    assert(g == Guid::from_text("030000004c050000c405000000010000") && g != Guid::from_text(""))
+}
+
+#[test]
+fn gamepad_names_are_a_mapping_s() {
+    assert((get_gamepad_string_for_button(.SOUTH) or String()).as_str() == "a")
+    assert(get_gamepad_string_for_button(.INVALID) == none && get_gamepad_string_for_axis(.INVALID) == none)
+    assert(get_gamepad_axis_from_string("leftx") == .LEFTX && get_gamepad_axis_from_string("nope") == .INVALID)
+}
+
+// --- Sound
+
+#[test]
+fn an_audio_stream_converts_format_and_channels() {
+    let from = AudioSpec{ freq: 22050, format: .S16LE, channels: 1 }
+    let to = AudioSpec{ freq: 22050, format: .F32LE, channels: 2 }
+    assert(from.frame_size() == 2 && to.frame_size() == 8)
+    // Sound is not started: the stream is the program's own.
+    let stream = AudioStream::create(from, to) or panic!("{}", get_error())
+    let input: [1000]i16
+    stream.put_i16(&input) or panic!("{}", get_error())
+    assert(!takes_floats(&stream))
+    stream.flush() or panic!("{}", get_error())
+    // A thousand samples, each now two channels of four bytes.
+    assert((stream.available() or 0) == 8000)
+    let mut out: [20000]u8
+    assert((stream.get(&mut out) or 0) == 8000 && (stream.available() or 1) == 0)
+    let (a, b) = stream.format() or panic!("{}", get_error())
+    assert(a.format == .S16LE && b.channels == 2 && stream.device() == none)
+    let one: [1]u8 = [0]
+    assert(!takes(&stream, &one))
+    let nothing: [0]u8 = []
+    assert(takes(&stream, &nothing))
+}
+
+#[main_thread]
+fn takes(s: &AudioStream, bytes: &[]u8) -> bool {
+    s.put(bytes) or return false
+    return true
+}
+
+#[main_thread]
+fn takes_floats(s: &AudioStream) -> bool {
+    let x: [1]f32 = [0.5]
+    s.put_f32(&x) or return false
+    return true
+}
+
+#[test]
+fn planar_samples_are_measured() {
+    let spec = AudioSpec{ format: .F32LE, channels: 2, freq: 48000 }
+    let stream = AudioStream::create(spec, spec) or panic!("{}", get_error())
+    let left: [2]f32 = [1, 2]
+    let right: [2]f32 = [3, 4]
+    let short: [1]f32 = [5]
+    let good: [2]&[]f32 = [&left, &right]
+    stream.put_planar_f32(&good) or panic!("{}", get_error())
+    let bad: [2]&[]f32 = [&left, &short]
+    assert(!takes_planar(&stream, &bad))
+    assert((stream.available() or 0) == 16)
+}
+
+#[main_thread]
+fn takes_planar(s: &AudioStream, c: &[]&[]f32) -> bool {
+    s.put_planar_f32(c) or return false
+    return true
+}
+
+#[test]
+fn a_device_plays_what_is_queued() {
+    start(.{ .AUDIO })
+    {
+        let spec = AudioSpec{ format: .F32LE, channels: 1, freq: 48000 }
+        let out = AudioStream::open(DEFAULT_PLAYBACK, spec) or panic!("{}", get_error())
+        assert(out.paused() && out.device() != none)
+        let quiet: [4800]f32
+        out.put_f32(&quiet) or panic!("{}", get_error())
+        assert((out.queued() or 0) == 19200)
+        out.resume() or panic!("{}", get_error())
+        let mut waited = 0
+        while (out.queued() or 0) > 0 && waited < 2000 {
+            delay(5)
+            waited += 5
+        }
+        assert(waited < 2000)
+    }
+    {
+        // Two streams on one device, dropped in either order.
+        let device = AudioDevice::open(DEFAULT_PLAYBACK, none) or panic!("{}", get_error())
+        let spec = AudioSpec{}
+        let a = AudioStream::create(spec, spec) or panic!("{}", get_error())
+        let b = AudioStream::create(spec, spec) or panic!("{}", get_error())
+        device.bind(&a) or panic!("{}", get_error())
+        device.bind(&b) or panic!("{}", get_error())
+        assert(a.device() == device.id())
+        end(a)
+        end(device)
+        assert(b.device() == none)
+    }
+    quit()
+}
+
+struct Counter {
+    pub(module) calls: i32
+    pub(module) log:   List<i32>
+}
+
+fn count(c: &mut Counter, out: &mut []f32) kills c.log@items {
+    c.calls += 1
+    // Grows on SDL's thread.
+    c.log.push(out.len as i32)
+    for &mut s in out {
+        s = 0.25
+    }
+}
+
+#[test]
+fn a_source_is_asked_for_its_samples() {
+    start(.{ .AUDIO })
+    {
+        let mut source = AudioSource<Counter>::open(DEFAULT_PLAYBACK, 1, 48000, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
+        source.stream().resume() or panic!("{}", get_error())
+        let mut calls = 0
+        let mut waited = 0
+        while calls < 3 && waited < 2000 {
+            delay(5)
+            waited += 5
+            source.with(fn(c) {
+                calls = c.calls
+                assert(c.log.len() == c.calls as usize)
+            })
+        }
+        assert(calls >= 3)
+        assert(!changes_input(source.stream()))
+    }
+    // One left playing as sound stops, and dropped after.
+    let left = AudioSource<Counter>::open(DEFAULT_PLAYBACK, 2, 44100, Counter{ calls: 0, log: List<i32>() }, count) or panic!("{}", get_error())
+    left.stream().resume() or panic!("{}", get_error())
+    delay(20)
+    quit()
+    end(left)
+    assert(FEEDERS.all.is_empty())
+}
+
+#[main_thread]
+fn changes_input(s: &AudioStream) -> bool {
+    s.set_format(AudioSpec{ format: .S16LE }, none) or return false
+    return true
+}
+
+#[test]
+fn a_wav_is_loaded_from_memory() {
+    let bytes: [52]u8 = [
+        82,
+        73,
+        70,
+        70,
+        44,
+        0,
+        0,
+        0,
+        87,
+        65,
+        86,
+        69,
+        102,
+        109,
+        116,
+        32,
+        16,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        64,
+        31,
+        0,
+        0,
+        128,
+        62,
+        0,
+        0,
+        2,
+        0,
+        16,
+        0,
+        100,
+        97,
+        116,
+        97,
+        8,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2,
+        0,
+        3,
+        0,
+        4,
+        0,
+    ]
+    let wav = Wav::load_from_memory(&bytes) or panic!("{}", get_error())
+    assert(wav.spec.freq == 8000 && wav.spec.channels == 1 && wav.spec.format == .S16LE)
+    assert(wav.data.len() == 8 && wav.data[2] == 2)
+    let louder = convert_audio_samples(&wav.data[..], wav.spec, AudioSpec{ format: .F32LE, channels: 1, freq: 8000 }) or panic!("{}", get_error())
+    assert(louder.len() == 16)
+    let mut mixed: [8]u8
+    mix_audio(&mut mixed, &wav.data[..], .S16LE, 1.0) or panic!("{}", get_error())
+    assert(mixed[6] == 4)
+    let not_wav: [4]u8 = [1, 2, 3, 4]
+    let none_at_all: [0]u8 = []
+    assert(!loads(&not_wav) && !loads(&none_at_all) && !loads(&bytes[0..20]))
+}
+
+#[main_thread]
+fn loads(bytes: &[]u8) -> bool {
+    let _ = Wav::load_from_memory(bytes) or return false
+    return true
+}
+
+// --- Files, streams and programs
+
+#[main_thread]
+fn scratch() -> String {
+    let base = get_pref_path("dazzle-lang", "sdl3-test") or { e ->
+        panic!("{}", e.message)
+    }
+    return base
+}
+
+#[test]
+fn a_file_is_written_read_moved_and_removed() {
+    let dir = scratch()
+    let a = format!("{}a.txt", dir)
+    let b = format!("{}b.txt", dir)
+    let bytes: [5]u8 = [104, 101, 108, 108, 111]
+    save_file(a, &bytes) or panic!("{}", get_error())
+    copy_file(a, b) or panic!("{}", get_error())
+    let info = get_path_info(b) or panic!("{}", get_error())
+    assert(info.kind == .FILE && info.size == 5)
+    remove_path(a) or panic!("{}", get_error())
+    rename_path(b, a) or panic!("{}", get_error())
+    let back = load_file(a) or panic!("{}", get_error())
+    assert(back.len() == 5 && back[4] == 111)
+    let names = glob_directory(dir, "*.TXT", true) or panic!("{}", get_error())
+    assert(names.len() == 1 && names[0].as_str() == "a.txt")
+    remove_path(a) or panic!("{}", get_error())
+    assert(!has_file(a))
+    remove_path(dir) or panic!("{}", get_error())
+}
+
+#[main_thread]
+fn has_file(path: &cstr) -> bool {
+    let _ = get_path_info(path) or return false
+    return true
+}
+
+#[test]
+fn a_stream_in_memory_grows_and_is_read_back() {
+    let mut s = IoStream::memory() or panic!("{}", get_error())
+    s.write_u16_be(0x0102) or panic!("{}", get_error())
+    s.write_i32_le(-2) or panic!("{}", get_error())
+    let more: [3]u8 = [7, 8, 9]
+    s.write(&more) or panic!("{}", get_error())
+    assert((s.size() or 0) == 9 && (s.tell() or 0) == 9)
+    s.seek(0, .SET) or panic!("{}", get_error())
+    assert((s.read_u16_be() or 0) == 0x0102 && (s.read_i32_le() or 0) == -2)
+    let mut out: [10]u8
+    assert((s.read(&mut out) or 0) == 3 && out[2] == 9)
+    assert((s.read(&mut out) or 9) == 0 && s.status() == .EOF)
+    assert(past_the_end(&s))
+    let all = s.to_bytes() or panic!("{}", get_error())
+    assert(all.len() == 9 && all[0] == 1)
+    s.close() or panic!("{}", get_error())
+}
+
+#[main_thread]
+fn past_the_end(s: &IoStream) -> bool {
+    s.read_u8() or return true
+    return false
+}
+
+#[test]
+fn a_stream_of_bytes_keeps_its_own() {
+    let s = {
+        let bytes = [1 as u8, 2, 3]
+        IoStream::from_bytes(&bytes) or panic!("{}", get_error())
+    }
+    let all = s.read_all() or panic!("{}", get_error())
+    assert(all.len() == 3 && all[2] == 3)
+    // SDL has no stream of nothing; the binding's is empty.
+    let nothing: [0]u8 = []
+    let e = IoStream::from_bytes(&nothing) or panic!("{}", get_error())
+    assert((e.size() or 1) == 0)
+}
+
+#[test]
+fn storage_stays_in_its_folder() {
+    let dir = scratch()
+    {
+        let s = Storage::folder(dir) or panic!("{}", get_error())
+        assert(s.ready())
+        let bytes: [2]u8 = [1, 2]
+        s.write_file("save.bin", &bytes) or panic!("{}", get_error())
+        assert((s.file_size("save.bin") or 0) == 2)
+        let back = s.read_file("save.bin") or panic!("{}", get_error())
+        assert(back.len() == 2 && back[1] == 2)
+        assert(!reads(&s, "../anything") && !reads(&s, "missing"))
+        s.remove_path("save.bin") or panic!("{}", get_error())
+    }
+    remove_path(dir) or panic!("{}", get_error())
+}
+
+#[main_thread]
+fn reads(s: &Storage, path: &cstr) -> bool {
+    let _ = s.read_file(path) or return false
+    return true
+}
+
+#[test]
+fn a_program_is_run_and_talked_to() {
+    if get_platform() == "Windows" {
+        return
+    }
+    let args: [1]&cstr = ["cat"]
+    let mut p = Process::create(&args, true) or panic!("{}", get_error())
+    let bytes: [3]u8 = [1, 2, 3]
+    assert((p.write_input(&bytes) or 0) == 3)
+    p.close_input() or panic!("{}", get_error())
+    let (out, code) = p.read_all() or panic!("{}", get_error())
+    assert(out.len() == 3 && out[1] == 2 && code == 0)
+
+    let sh: [3]&cstr = ["sh", "-c", "printf \"$DZ_TEST\"; printf e >&2; exit 3"]
+    let mut options = ProcessOptions{ output: .PIPE, errors: .PIPE }
+    options.environment.push(EnvironmentVariable{ name: String("DZ_TEST"), value: String("hi") })
+    let mut q = Process::create_with(&sh, &options) or panic!("{}", get_error())
+    assert((q.wait() or 0) == 3)
+    let mut buffer: [16]u8
+    assert((q.read_output(&mut buffer) or panic!("{}", get_error())) == 2 && buffer[0] == 104)
+    assert((q.read_errors(&mut buffer) or panic!("{}", get_error())) == 1 && buffer[0] == 101)
+    assert((q.read_output(&mut buffer) or panic!("{}", get_error())) == none)
+
+    let missing: [1]&cstr = ["/no/such/program"]
+    assert(!runs(&missing))
+    let nothing: [0]&cstr = []
+    assert(!runs(&nothing))
+}
+
+#[main_thread]
+fn runs(args: &[]&cstr) -> bool {
+    let _ = Process::create(args, false) or return false
+    return true
+}
+
+// --- Properties
+
+#[test]
+fn properties_have_types() {
+    let p = Properties::create() or panic!("{}", get_error())
+    p.set_string("s", "text") or panic!("{}", get_error())
+    p.set_number("n", 5) or panic!("{}", get_error())
+    p.set_float("f", 0.5) or panic!("{}", get_error())
+    p.set_bool("b", true) or panic!("{}", get_error())
+    assert((p.get_string("s") or String()).as_str() == "text" && p.get_number("n") == 5)
+    assert(p.get_float("f") == 0.5 && p.get_bool("b") == true)
+    assert(p.get_number("missing") == none && p.get_bool("missing") == none)
+    assert(p.type_of("s") == .STRING && p.type_of("missing") == .INVALID)
+    assert(p.names().len() == 4)
+    p.clear("s") or panic!("{}", get_error())
+    assert(!p.has("s"))
+    let q = Properties::create() or panic!("{}", get_error())
+    p.copy_to(&q) or panic!("{}", get_error())
+    end(p)
+    assert(q.names().len() == 3)
+}
+
+#[test]
+fn sdl_s_own_properties_are_only_read() {
+    start(.{ .VIDEO })
+    let w = test_window()
+    let p = w.properties()
+    assert(writes(&p, "mine") && p.has("mine"))
+    assert(!writes(&p, PROP_WINDOW_CREATE_FLAGS_NUMBER) && !writes(&p, "SDL.anything"))
+    end(w)
+    assert(!writes(&p, "mine") && !p.has("mine"))
+    quit()
+}
+
+#[main_thread]
+fn writes(p: &Properties, name: &cstr) -> bool {
+    p.set_number(name, 1) or return false
+    return true
+}
+
+/// What the binding hands SDL a slice of is laid out as SDL's, so the slice goes to SDL as it
+/// is, with no copy: `std`'s vectors.
+#[test]
+fn layouts_are_sdl_s() {
+    assert(sizeof(Vec2) == sizeof(native::SDL_FPoint) && alignof(Vec2) == alignof(native::SDL_FPoint))
+    assert(sizeof(Vec2i) == sizeof(native::SDL_Point) && alignof(Vec2i) == alignof(native::SDL_Point))
+    let ps: [2]Vec2i = [Vec2i{ x: 1, y: 2 }, Vec2i{ x: 3, y: 4 }]
+    let p = unsafe {
+        ((&ps[..]).ptr as ^native::SDL_Point)[1]
+    }
+    assert(p.x == 3 && p.y == 4)
+}

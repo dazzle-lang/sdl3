@@ -1,0 +1,253 @@
+// Properties: groups of named values, which SDL uses to be told and to tell what has no
+// function of its own: how to make a window, which X11 display one is on.
+//
+// A group is a number in SDL, never given twice, so one whose group is gone reads as empty.
+// Two kinds come as the same type here. A group the program made (`Properties::create`) is
+// destroyed when it is dropped, and holds what the program sets. A group SDL lends, such as
+// `Window::properties`, is destroyed with what it belongs to; the program may read all of it
+// and add values of its own, but not change SDL's, whose names begin `"SDL."`: SDL reads
+// them back and trusts them.
+//
+// A value is text, a number, a float or a bool. One that is a pointer is not given out, nor
+// taken, since nothing could say what it points to or for how long: `type_of` says
+// `.POINTER`, and `get_` gives `none`.
+//
+// Not bound: `SDL_SetPointerProperty`, `SDL_SetPointerPropertyWithCleanup`,
+// `SDL_GetPointerProperty`: as above. The functions of this binding that need one of SDL's
+// pointers read it themselves.
+// Not bound: `SDL_LockProperties`, `SDL_UnlockProperties`: they are for two threads at one
+// group, and a group here is the main thread's.
+
+/// A group of named values. The names SDL knows are the `PROP_` constants, whose ends say
+/// what each is: `_STRING`, `_NUMBER`, `_FLOAT` or `_BOOLEAN`.
+pub struct Properties {
+    pub(module) m_id:    u32
+    pub(module) m_owned: bool
+
+    /// Create a group of properties.
+    ///
+    /// The library's `SDL_CreateProperties`: `unsigned int SDL_CreateProperties(void)`.
+    /// An empty group, the program's own.
+    #[main_thread]
+    pub fn create() !-> Properties {
+        let id = native::SDL_CreateProperties()
+        if id == 0 {
+            return error("SDL_CreateProperties: {}", get_error())
+        }
+        return Properties{ m_id: id, m_owned: true }
+    }
+
+    /// SDL's number for the group.
+    pub fn id(&self) -> u32 {
+        return m_id
+    }
+
+    /// Copy a group of properties.
+    ///
+    /// The library's `SDL_CopyProperties`: `bool SDL_CopyProperties(unsigned int src, unsigned int dst)`.
+    /// Adds every value of this group to `to`, over those of the same names. Both must be
+    /// the program's own.
+    #[main_thread]
+    pub fn copy_to(&self, to: &Properties) !-> void {
+        if !m_owned || !to.m_owned {
+            return error("SDL_CopyProperties: one of the groups is SDL's")
+        }
+        if !native::SDL_CopyProperties(m_id, to.m_id) {
+            return error("SDL_CopyProperties: {}", get_error())
+        }
+    }
+
+    /// Set a string property in a group of properties.
+    ///
+    /// The library's `SDL_SetStringProperty`: `bool SDL_SetStringProperty(unsigned int props, const char *name, const char *value)`.
+    #[main_thread]
+    pub fn set_string(&self, name: &cstr, value: &cstr) !-> void {
+        if self.is_sdl_s(name) {
+            return error("SDL_SetStringProperty: {} is SDL's own", name)
+        }
+        if !native::SDL_SetStringProperty(m_id, name, value) {
+            return error("SDL_SetStringProperty: {}", get_error())
+        }
+    }
+
+    /// Set an integer property in a group of properties.
+    ///
+    /// The library's `SDL_SetNumberProperty`: `bool SDL_SetNumberProperty(unsigned int props, const char *name, long long value)`.
+    #[main_thread]
+    pub fn set_number(&self, name: &cstr, value: i64) !-> void {
+        if self.is_sdl_s(name) {
+            return error("SDL_SetNumberProperty: {} is SDL's own", name)
+        }
+        if !native::SDL_SetNumberProperty(m_id, name, value) {
+            return error("SDL_SetNumberProperty: {}", get_error())
+        }
+    }
+
+    /// Set a floating point property in a group of properties.
+    ///
+    /// The library's `SDL_SetFloatProperty`: `bool SDL_SetFloatProperty(unsigned int props, const char *name, float value)`.
+    #[main_thread]
+    pub fn set_float(&self, name: &cstr, value: f32) !-> void {
+        if self.is_sdl_s(name) {
+            return error("SDL_SetFloatProperty: {} is SDL's own", name)
+        }
+        if !native::SDL_SetFloatProperty(m_id, name, value) {
+            return error("SDL_SetFloatProperty: {}", get_error())
+        }
+    }
+
+    /// Set a boolean property in a group of properties.
+    ///
+    /// The library's `SDL_SetBooleanProperty`: `bool SDL_SetBooleanProperty(unsigned int props, const char *name, bool value)`.
+    #[main_thread]
+    pub fn set_bool(&self, name: &cstr, value: bool) !-> void {
+        if self.is_sdl_s(name) {
+            return error("SDL_SetBooleanProperty: {} is SDL's own", name)
+        }
+        if !native::SDL_SetBooleanProperty(m_id, name, value) {
+            return error("SDL_SetBooleanProperty: {}", get_error())
+        }
+    }
+
+    /// Clear a property from a group of properties.
+    ///
+    /// The library's `SDL_ClearProperty`: `bool SDL_ClearProperty(unsigned int props, const char *name)`.
+    #[main_thread]
+    pub fn clear(&self, name: &cstr) !-> void {
+        if self.is_sdl_s(name) {
+            return error("SDL_ClearProperty: {} is SDL's own", name)
+        }
+        if !native::SDL_ClearProperty(m_id, name) {
+            return error("SDL_ClearProperty: {}", get_error())
+        }
+    }
+
+    /// Return whether a property exists in a group of properties.
+    ///
+    /// The library's `SDL_HasProperty`: `bool SDL_HasProperty(unsigned int props, const char *name)`.
+    #[main_thread]
+    pub fn has(&self, name: &cstr) -> bool {
+        return native::SDL_HasProperty(m_id, name)
+    }
+
+    /// Get the type of a property in a group of properties.
+    ///
+    /// The library's `SDL_GetPropertyType`: `SDL_PropertyType SDL_GetPropertyType(unsigned int props, const char *name)`.
+    /// `.INVALID` for a name the group has not.
+    #[main_thread]
+    pub fn type_of(&self, name: &cstr) -> PropertyType {
+        return PropertyType::from_value(native::SDL_GetPropertyType(m_id, name) as i64) or .INVALID
+    }
+
+    /// Get a string property from a group of properties.
+    ///
+    /// The library's `SDL_GetStringProperty`: `const char *SDL_GetStringProperty(unsigned int props, const char *name, const char *default_value)`.
+    /// Copied; a number, float or bool as text. `none` if the group has none of that name, or
+    /// it is a pointer.
+    #[main_thread]
+    pub fn get_string(&self, name: &cstr) -> String? {
+        return text_or_none(native::SDL_GetStringProperty(m_id, name, null))
+    }
+
+    /// Get a number property from a group of properties.
+    ///
+    /// The library's `SDL_GetNumberProperty`: `long long SDL_GetNumberProperty(unsigned int props, const char *name, long long default_value)`.
+    /// Text that is a number is read as one. `none` if the group has none of that name, or it
+    /// is a pointer.
+    #[main_thread]
+    pub fn get_number(&self, name: &cstr) -> i64? {
+        if !self.is_value(name) {
+            return none
+        }
+        return native::SDL_GetNumberProperty(m_id, name, 0)
+    }
+
+    /// Get a floating point property from a group of properties.
+    ///
+    /// The library's `SDL_GetFloatProperty`: `float SDL_GetFloatProperty(unsigned int props, const char *name, float default_value)`.
+    /// `none` if the group has none of that name, or it is a pointer.
+    #[main_thread]
+    pub fn get_float(&self, name: &cstr) -> f32? {
+        if !self.is_value(name) {
+            return none
+        }
+        return native::SDL_GetFloatProperty(m_id, name, 0)
+    }
+
+    /// Get a boolean property from a group of properties.
+    ///
+    /// The library's `SDL_GetBooleanProperty`: `bool SDL_GetBooleanProperty(unsigned int props, const char *name, bool default_value)`.
+    /// `none` if the group has none of that name, or it is a pointer.
+    #[main_thread]
+    pub fn get_bool(&self, name: &cstr) -> bool? {
+        if !self.is_value(name) {
+            return none
+        }
+        return native::SDL_GetBooleanProperty(m_id, name, false)
+    }
+
+    /// Enumerate the properties contained in a group of properties.
+    ///
+    /// The library's `SDL_EnumerateProperties`: `bool SDL_EnumerateProperties(unsigned int props, void (*)(void *, unsigned int, const char *) callback, void *userdata)`.
+    /// The names of all it holds, in no order.
+    #[main_thread]
+    pub fn names(&self) -> List<String> {
+        // A list of one list, for an address to give SDL. It calls `add_name` with it, once a
+        // name, before the call returns.
+        let mut out = List<List<String>>()
+        out.push(List<String>())
+        native::SDL_EnumerateProperties(m_id, add_name, unsafe {
+            (&mut out[..]).ptr as ^mut void
+        })
+        return out.pop() or List<String>()
+    }
+
+    /// Whether `name` is one the program may not change here.
+    fn is_sdl_s(&self, name: &cstr) -> bool {
+        return !m_owned && text_of(name).starts_with("SDL.")
+    }
+
+    #[main_thread]
+    fn is_value(&self, name: &cstr) -> bool {
+        let t = self.type_of(name)
+        return t != .INVALID && t != .POINTER
+    }
+}
+
+impl Drop for Properties {
+    /// Destroy a group of properties.
+    ///
+    /// The library's `SDL_DestroyProperties`: `void SDL_DestroyProperties(unsigned int props)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // After `quit` the group is gone, and its number is no other's.
+        if m_owned {
+            native::SDL_DestroyProperties(m_id)
+        }
+    }
+}
+
+/// A group SDL lends, which goes with what it belongs to.
+#[main_thread]
+pub(module) fn borrowed_properties(id: u32) -> Properties {
+    return Properties{ m_id: id, m_owned: false }
+}
+
+fn add_name(userdata: ^mut void, _props: u32, name: ^cstr) {
+    // The list `Properties::names` is filling.
+    let out = unsafe {
+        userdata as ^mut List<String> or return
+    }
+    unsafe {
+        out.push(text_of(name))
+    }
+}
+
+/// Get the global SDL properties.
+///
+/// The library's `SDL_GetGlobalProperties`: `unsigned int SDL_GetGlobalProperties(void)`.
+/// SDL's own group, for the whole program; the program may add its values to it.
+#[main_thread]
+pub fn get_global_properties() -> Properties {
+    return borrowed_properties(native::SDL_GetGlobalProperties())
+}

@@ -1,0 +1,1347 @@
+// Windows, the displays they are on, and OpenGL contexts.
+//
+// A window is SDL's until the last thing that needs it is gone: a `GlContext` made for it
+// and every window that is its child keep it, so it stays open while one of them is alive,
+// in whatever order the program drops them. SDL destroys a window's children with it, so a
+// parent that went first would leave its children's handles pointing at nothing; here it
+// cannot.
+//
+// A display is a number, as SDL has it, and one unplugged is only a number SDL no longer
+// knows: what is asked of it gives SDL's error.
+//
+// Not bound: `SDL_GetWindowFromID`, `SDL_GetWindows`, `SDL_GetWindowParent`,
+// `SDL_GetGrabbedWindow`, `SDL_GL_GetCurrentWindow`, `SDL_GL_GetCurrentContext`: each lends
+// a window or context another handle owns, for as long as that handle keeps it. An event
+// names its window by `id`, which `Window::id` gives.
+// Not bound: `SDL_WindowHasSurface`, `SDL_GetWindowSurface`, `SDL_UpdateWindowSurface`,
+// `SDL_UpdateWindowSurfaceRects`, `SDL_DestroyWindowSurface`, `SDL_SetWindowSurfaceVSync`,
+// `SDL_GetWindowSurfaceVSync`: the surface SDL lends is freed when the window is resized,
+// which no type here could say.
+// Not bound: `SDL_SetWindowIcon`, `SDL_SetWindowShape`: each takes an `SDL_Surface`, bound
+// in 0.2.
+// Not bound: `SDL_SetWindowHitTest`: SDL calls the test from the system's own message loop,
+// with a pointer it keeps.
+// Not bound: `SDL_GL_LoadLibrary`, `SDL_GL_UnloadLibrary`: the first window made with
+// `.OPENGL` loads the system's OpenGL.
+// Not bound: `SDL_EGL_GetProcAddress`, `SDL_EGL_GetCurrentDisplay`,
+// `SDL_EGL_GetCurrentConfig`, `SDL_EGL_GetWindowSurface`, `SDL_EGL_SetAttributeCallbacks`:
+// EGL's own handles, and callbacks SDL keeps, for a program that calls EGL itself.
+
+/// Where `set_position` puts a window to have it centred on the first display, SDL's
+/// `SDL_WINDOWPOS_CENTERED`.
+pub const WINDOWPOS_CENTERED: i32 = 0x2FFF0000
+
+/// Where `set_position` puts a window to leave it to the system, SDL's
+/// `SDL_WINDOWPOS_UNDEFINED`.
+pub const WINDOWPOS_UNDEFINED: i32 = 0x1FFF0000
+
+/// Where `set_position` puts a window to have it centred on display `display`, SDL's
+/// `SDL_WINDOWPOS_CENTERED_DISPLAY`.
+pub fn windowpos_centered_display(display: u32) -> i32 {
+    // SDL numbers displays from 1 and keeps the number in the lower half.
+    return WINDOWPOS_CENTERED | (display & 0xFFFF) as i32
+}
+
+/// The window itself, destroyed when the last `Window`, `GlContext` or child of it is.
+struct WindowHandle {
+    pub(module) m:    own ^mut native::SDL_Window
+    pub(module) made: u64
+    /// What SDL would destroy this window with, kept until this window is gone.
+    pub(module) parent: Rc<WindowHandle>
+
+    /// Whether this is `w`, or a child of it, or a child's child.
+    pub(module) fn is_within(&self, w: ^mut native::SDL_Window) -> bool {
+        let same = unsafe {
+            m as ^mut native::SDL_Window == w
+        }
+        if same {
+            return true
+        }
+        let p = parent or return false
+        return p.is_within(w)
+    }
+}
+
+impl Drop for WindowHandle {
+    /// Destroy a window.
+    ///
+    /// The library's `SDL_DestroyWindow`: `void SDL_DestroyWindow(SDL_Window *window)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.VIDEO, made) {
+            native::SDL_DestroyWindow(m)
+        }
+    }
+}
+
+/// The thickness of what the system draws around a window.
+pub struct Borders {
+    pub top:    i32
+    pub left:   i32
+    pub bottom: i32
+    pub right:  i32
+}
+
+/// A window, made by `Window::create`. What a window is asked to do, the system may do later
+/// or not at all, and SDL says so in a `WindowEvent`; `sync` waits for it.
+pub struct Window {
+    pub(module) m:        ^mut native::SDL_Window
+    pub(module) m_handle: Rc<WindowHandle>
+    pub(module) m_made:   u64
+
+    /// Create a window with the specified dimensions and flags.
+    ///
+    /// The library's `SDL_CreateWindow`: `SDL_Window *SDL_CreateWindow(const char *title, int w, int h, unsigned long long flags)`.
+    /// The system chooses where; `set_position` moves it. SDL's error if the window cannot be
+    /// made, or `.OPENGL`'s or `.VULKAN`'s library cannot be loaded.
+    #[main_thread]
+    pub fn create(title: &cstr, w: i32, h: i32, flags: WindowFlags) !-> Window {
+        let p = native::SDL_CreateWindow(title, w, h, flags as u64)
+        if p == null {
+            return error("SDL_CreateWindow: {}", get_error())
+        }
+        return window_of(p, null)
+    }
+
+    /// Create a window with the specified properties.
+    ///
+    /// The library's `SDL_CreateWindowWithProperties`: `SDL_Window *SDL_CreateWindowWithProperties(unsigned int props)`.
+    /// `props` holds what the `PROP_WINDOW_CREATE_` constants name: size, place, title and
+    /// flags in one.
+    #[main_thread]
+    pub fn create_with_properties(props: &Properties) !-> Window {
+        let p = native::SDL_CreateWindowWithProperties(props.id())
+        if p == null {
+            return error("SDL_CreateWindowWithProperties: {}", get_error())
+        }
+        return window_of(p, null)
+    }
+
+    /// Create a child popup window of the specified parent window.
+    ///
+    /// The library's `SDL_CreatePopupWindow`: `SDL_Window *SDL_CreatePopupWindow(SDL_Window *parent, int offset_x, int offset_y, int w, int h, unsigned long long flags)`.
+    /// A menu or tooltip over this window, `x` and `y` from its corner: `flags` has
+    /// `.TOOLTIP` or `.POPUP_MENU`. It keeps this window open.
+    #[main_thread]
+    pub fn create_popup(&self, x: i32, y: i32, w: i32, h: i32, flags: WindowFlags) !-> Window {
+        let parent = self.live()
+        if !flags.has(.TOOLTIP) && !flags.has(.POPUP_MENU) {
+            return error("SDL_CreatePopupWindow: a popup's flags have .TOOLTIP or .POPUP_MENU")
+        }
+        let p = native::SDL_CreatePopupWindow(parent, x, y, w, h, flags as u64)
+        if p == null {
+            return error("SDL_CreatePopupWindow: {}", get_error())
+        }
+        return window_of(p, m_handle.clone())
+    }
+
+    /// Another `Window` of the same window, which stays open until every one of it is
+    /// dropped: for what keeps SDL's pointer to it, as Dear ImGui's SDL3 backend does.
+    pub fn share(&self) -> Window {
+        return Window{ m: m, m_handle: m_handle.clone(), m_made: m_made }
+    }
+
+    /// SDL's own `SDL_Window*`, for a library over SDL's C that takes one, as Dear ImGui's
+    /// SDL3 backend does. It is good while this `Window` is: what keeps it longer keeps a
+    /// `share` of the window with it.
+    #[main_thread]
+    pub fn native(&self) -> ^mut void in self {
+        // The same pointer as another type.
+        return unsafe {
+            self.live() as ^mut void
+        }
+    }
+
+    /// SDL's window, which it still has: every call to SDL about a window goes through here.
+    #[main_thread]
+    pub(module) fn live(&self) -> ^mut native::SDL_Window in self {
+        must_live(.VIDEO, m_made, "window")
+        // `m_handle` keeps it, and this `Window` keeps `m_handle`.
+        return unsafe {
+            m as ^mut native::SDL_Window
+        }
+    }
+
+    /// Get the numeric ID of a window.
+    ///
+    /// The library's `SDL_GetWindowID`: `unsigned int SDL_GetWindowID(SDL_Window *window)`.
+    /// What an event names it by.
+    #[main_thread]
+    pub fn id(&self) -> u32 {
+        return native::SDL_GetWindowID(self.live())
+    }
+
+    /// Get the window flags.
+    ///
+    /// The library's `SDL_GetWindowFlags`: `unsigned long long SDL_GetWindowFlags(SDL_Window *window)`.
+    #[main_thread]
+    pub fn flags(&self) -> WindowFlags {
+        return native::SDL_GetWindowFlags(self.live()) as WindowFlags
+    }
+
+    /// Set the title of a window.
+    ///
+    /// The library's `SDL_SetWindowTitle`: `bool SDL_SetWindowTitle(SDL_Window *window, const char *title)`.
+    #[main_thread]
+    pub fn set_title(&self, title: &cstr) {
+        native::SDL_SetWindowTitle(self.live(), title)
+    }
+
+    /// Get the title of a window.
+    ///
+    /// The library's `SDL_GetWindowTitle`: `const char *SDL_GetWindowTitle(SDL_Window *window)`.
+    /// Copied.
+    #[main_thread]
+    pub fn title(&self) -> String {
+        return text_of(native::SDL_GetWindowTitle(self.live()))
+    }
+
+    /// Request that the window's position be set.
+    ///
+    /// The library's `SDL_SetWindowPosition`: `bool SDL_SetWindowPosition(SDL_Window *window, int x, int y)`.
+    /// Either may be `WINDOWPOS_CENTERED` or `WINDOWPOS_UNDEFINED`. SDL's error where windows are
+    /// not a program's to place, as on Wayland.
+    #[main_thread]
+    pub fn set_position(&self, x: i32, y: i32) !-> void {
+        if !native::SDL_SetWindowPosition(self.live(), x, y) {
+            return error("SDL_SetWindowPosition: {}", get_error())
+        }
+    }
+
+    /// Get the position of a window.
+    ///
+    /// The library's `SDL_GetWindowPosition`: `bool SDL_GetWindowPosition(SDL_Window *window, int *x, int *y)`.
+    #[main_thread]
+    pub fn position(&self) -> (i32, i32) {
+        let mut a: i32 = 0
+        let mut b: i32 = 0
+        native::SDL_GetWindowPosition(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Request that the size of a window's client area be set.
+    ///
+    /// The library's `SDL_SetWindowSize`: `bool SDL_SetWindowSize(SDL_Window *window, int w, int h)`.
+    /// In the window's own units, which on a display of high density are not pixels.
+    #[main_thread]
+    pub fn set_size(&self, w: i32, h: i32) !-> void {
+        if !native::SDL_SetWindowSize(self.live(), w, h) {
+            return error("SDL_SetWindowSize: {}", get_error())
+        }
+    }
+
+    /// Get the size of a window's client area.
+    ///
+    /// The library's `SDL_GetWindowSize`: `bool SDL_GetWindowSize(SDL_Window *window, int *w, int *h)`.
+    /// In the window's own units, as the mouse's place is; `size_in_pixels` is what is drawn.
+    #[main_thread]
+    pub fn size(&self) -> (i32, i32) {
+        let mut a: i32 = 0
+        let mut b: i32 = 0
+        native::SDL_GetWindowSize(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Get the size of a window's client area, in pixels.
+    ///
+    /// The library's `SDL_GetWindowSizeInPixels`: `bool SDL_GetWindowSizeInPixels(SDL_Window *window, int *w, int *h)`.
+    /// What `glViewport` takes.
+    #[main_thread]
+    pub fn size_in_pixels(&self) -> (i32, i32) {
+        let mut a: i32 = 0
+        let mut b: i32 = 0
+        native::SDL_GetWindowSizeInPixels(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Get the safe area for this window.
+    ///
+    /// The library's `SDL_GetWindowSafeArea`: `bool SDL_GetWindowSafeArea(SDL_Window *window, SDL_Rect *rect)`.
+    #[main_thread]
+    pub fn safe_area(&self) -> Rect {
+        let mut r = native::SDL_Rect{ x: 0, y: 0, w: 0, h: 0 }
+        native::SDL_GetWindowSafeArea(self.live(), &mut r)
+        return rect_from_c(r)
+    }
+
+    /// Request that the aspect ratio of a window's client area be set.
+    ///
+    /// The library's `SDL_SetWindowAspectRatio`: `bool SDL_SetWindowAspectRatio(SDL_Window *window, float min_aspect, float max_aspect)`.
+    /// Width over height; 0 is no limit.
+    #[main_thread]
+    pub fn set_aspect_ratio(&self, min: f32, max: f32) {
+        native::SDL_SetWindowAspectRatio(self.live(), min, max)
+    }
+
+    /// Get the aspect ratio of a window's client area.
+    ///
+    /// The library's `SDL_GetWindowAspectRatio`: `bool SDL_GetWindowAspectRatio(SDL_Window *window, float *min_aspect, float *max_aspect)`.
+    #[main_thread]
+    pub fn aspect_ratio(&self) -> (f32, f32) {
+        let mut a: f32 = 0
+        let mut b: f32 = 0
+        native::SDL_GetWindowAspectRatio(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Get the size of a window's borders (decorations) around the client area.
+    ///
+    /// The library's `SDL_GetWindowBordersSize`: `bool SDL_GetWindowBordersSize(SDL_Window *window, int *top, int *left, int *bottom, int *right)`.
+    /// SDL's error where the system draws no borders it can measure.
+    #[main_thread]
+    pub fn borders(&self) !-> Borders {
+        let mut b = Borders{ top: 0, left: 0, bottom: 0, right: 0 }
+        if !native::SDL_GetWindowBordersSize(self.live(), &mut b.top, &mut b.left, &mut b.bottom, &mut b.right) {
+            return error("SDL_GetWindowBordersSize: {}", get_error())
+        }
+        return b
+    }
+
+    /// Set the minimum size of a window's client area.
+    ///
+    /// The library's `SDL_SetWindowMinimumSize`: `bool SDL_SetWindowMinimumSize(SDL_Window *window, int min_w, int min_h)`.
+    /// 0 is no limit.
+    #[main_thread]
+    pub fn set_minimum_size(&self, w: i32, h: i32) !-> void {
+        if !native::SDL_SetWindowMinimumSize(self.live(), w, h) {
+            return error("SDL_SetWindowMinimumSize: {}", get_error())
+        }
+    }
+
+    /// Get the minimum size of a window's client area.
+    ///
+    /// The library's `SDL_GetWindowMinimumSize`: `bool SDL_GetWindowMinimumSize(SDL_Window *window, int *w, int *h)`.
+    #[main_thread]
+    pub fn minimum_size(&self) -> (i32, i32) {
+        let mut a: i32 = 0
+        let mut b: i32 = 0
+        native::SDL_GetWindowMinimumSize(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Set the maximum size of a window's client area.
+    ///
+    /// The library's `SDL_SetWindowMaximumSize`: `bool SDL_SetWindowMaximumSize(SDL_Window *window, int max_w, int max_h)`.
+    /// 0 is no limit.
+    #[main_thread]
+    pub fn set_maximum_size(&self, w: i32, h: i32) !-> void {
+        if !native::SDL_SetWindowMaximumSize(self.live(), w, h) {
+            return error("SDL_SetWindowMaximumSize: {}", get_error())
+        }
+    }
+
+    /// Get the maximum size of a window's client area.
+    ///
+    /// The library's `SDL_GetWindowMaximumSize`: `bool SDL_GetWindowMaximumSize(SDL_Window *window, int *w, int *h)`.
+    #[main_thread]
+    pub fn maximum_size(&self) -> (i32, i32) {
+        let mut a: i32 = 0
+        let mut b: i32 = 0
+        native::SDL_GetWindowMaximumSize(self.live(), &mut a, &mut b)
+        return (a, b)
+    }
+
+    /// Set the border state of a window.
+    ///
+    /// The library's `SDL_SetWindowBordered`: `bool SDL_SetWindowBordered(SDL_Window *window, bool bordered)`.
+    #[main_thread]
+    pub fn set_bordered(&self, bordered: bool) !-> void {
+        if !native::SDL_SetWindowBordered(self.live(), bordered) {
+            return error("SDL_SetWindowBordered: {}", get_error())
+        }
+    }
+
+    /// Set the user-resizable state of a window.
+    ///
+    /// The library's `SDL_SetWindowResizable`: `bool SDL_SetWindowResizable(SDL_Window *window, bool resizable)`.
+    #[main_thread]
+    pub fn set_resizable(&self, resizable: bool) !-> void {
+        if !native::SDL_SetWindowResizable(self.live(), resizable) {
+            return error("SDL_SetWindowResizable: {}", get_error())
+        }
+    }
+
+    /// Set the window to always be above the others.
+    ///
+    /// The library's `SDL_SetWindowAlwaysOnTop`: `bool SDL_SetWindowAlwaysOnTop(SDL_Window *window, bool on_top)`.
+    #[main_thread]
+    pub fn set_always_on_top(&self, on_top: bool) !-> void {
+        if !native::SDL_SetWindowAlwaysOnTop(self.live(), on_top) {
+            return error("SDL_SetWindowAlwaysOnTop: {}", get_error())
+        }
+    }
+
+    /// Set the window to fill the current document space (Emscripten only).
+    ///
+    /// The library's `SDL_SetWindowFillDocument`: `bool SDL_SetWindowFillDocument(SDL_Window *window, bool fill)`.
+    /// A web page's window; elsewhere it does nothing.
+    #[main_thread]
+    pub fn set_fill_document(&self, fill: bool) !-> void {
+        if !native::SDL_SetWindowFillDocument(self.live(), fill) {
+            return error("SDL_SetWindowFillDocument: {}", get_error())
+        }
+    }
+
+    /// Show a window.
+    ///
+    /// The library's `SDL_ShowWindow`: `bool SDL_ShowWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn show(&self) {
+        native::SDL_ShowWindow(self.live())
+    }
+
+    /// Hide a window.
+    ///
+    /// The library's `SDL_HideWindow`: `bool SDL_HideWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn hide(&self) {
+        native::SDL_HideWindow(self.live())
+    }
+
+    /// Request that a window be raised above other windows and gain the input focus.
+    ///
+    /// The library's `SDL_RaiseWindow`: `bool SDL_RaiseWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn raise(&self) {
+        native::SDL_RaiseWindow(self.live())
+    }
+
+    /// Request that the window be made as large as possible.
+    ///
+    /// The library's `SDL_MaximizeWindow`: `bool SDL_MaximizeWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn maximize(&self) !-> void {
+        if !native::SDL_MaximizeWindow(self.live()) {
+            return error("SDL_MaximizeWindow: {}", get_error())
+        }
+    }
+
+    /// Request that the window be minimized to an iconic representation.
+    ///
+    /// The library's `SDL_MinimizeWindow`: `bool SDL_MinimizeWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn minimize(&self) !-> void {
+        if !native::SDL_MinimizeWindow(self.live()) {
+            return error("SDL_MinimizeWindow: {}", get_error())
+        }
+    }
+
+    /// Request that the size and position of a minimized or maximized window be restored.
+    ///
+    /// The library's `SDL_RestoreWindow`: `bool SDL_RestoreWindow(SDL_Window *window)`.
+    #[main_thread]
+    pub fn restore(&self) !-> void {
+        if !native::SDL_RestoreWindow(self.live()) {
+            return error("SDL_RestoreWindow: {}", get_error())
+        }
+    }
+
+    /// Request that the window's fullscreen state be changed.
+    ///
+    /// The library's `SDL_SetWindowFullscreen`: `bool SDL_SetWindowFullscreen(SDL_Window *window, bool fullscreen)`.
+    /// The window made the size of its display, or the display switched to the mode
+    /// `set_fullscreen_mode` chose.
+    #[main_thread]
+    pub fn set_fullscreen(&self, fullscreen: bool) !-> void {
+        if !native::SDL_SetWindowFullscreen(self.live(), fullscreen) {
+            return error("SDL_SetWindowFullscreen: {}", get_error())
+        }
+    }
+
+    /// Set the display mode to use when a window is visible and fullscreen.
+    ///
+    /// The library's `SDL_SetWindowFullscreenMode`: `bool SDL_SetWindowFullscreenMode(SDL_Window *window, const SDL_DisplayMode *mode)`.
+    /// The mode the display is switched to while the window is fullscreen, one of
+    /// `get_fullscreen_display_modes`; `none` leaves the display as it is.
+    #[main_thread]
+    pub fn set_fullscreen_mode(&self, mode: DisplayMode?) !-> void {
+        let w = self.live()
+        let mut ok = false
+        if let d = mode {
+            let c = display_mode_to_c(d)
+            ok = native::SDL_SetWindowFullscreenMode(w, &c)
+        } else {
+            ok = native::SDL_SetWindowFullscreenMode(w, null)
+        }
+        if !ok {
+            return error("SDL_SetWindowFullscreenMode: {}", get_error())
+        }
+    }
+
+    /// Query the display mode to use when a window is visible at fullscreen.
+    ///
+    /// The library's `SDL_GetWindowFullscreenMode`: `const SDL_DisplayMode *SDL_GetWindowFullscreenMode(SDL_Window *window)`.
+    /// `none` for a window that covers its display without switching its mode.
+    #[main_thread]
+    pub fn fullscreen_mode(&self) -> DisplayMode? {
+        return display_mode_at(native::SDL_GetWindowFullscreenMode(self.live()))
+    }
+
+    /// Block until any pending window state is finalized.
+    ///
+    /// The library's `SDL_SyncWindow`: `bool SDL_SyncWindow(SDL_Window *window)`.
+    /// What a window is asked to do, the system does in its own time. This waits until it has:
+    /// whether it has, before the wait ran out.
+    #[main_thread]
+    pub fn sync(&self) -> bool {
+        return native::SDL_SyncWindow(self.live())
+    }
+
+    /// Set a window's keyboard grab mode.
+    ///
+    /// The library's `SDL_SetWindowKeyboardGrab`: `bool SDL_SetWindowKeyboardGrab(SDL_Window *window, bool grabbed)`.
+    #[main_thread]
+    pub fn set_keyboard_grab(&self, grabbed: bool) !-> void {
+        if !native::SDL_SetWindowKeyboardGrab(self.live(), grabbed) {
+            return error("SDL_SetWindowKeyboardGrab: {}", get_error())
+        }
+    }
+
+    /// Get a window's keyboard grab mode.
+    ///
+    /// The library's `SDL_GetWindowKeyboardGrab`: `bool SDL_GetWindowKeyboardGrab(SDL_Window *window)`.
+    #[main_thread]
+    pub fn keyboard_grab(&self) -> bool {
+        return native::SDL_GetWindowKeyboardGrab(self.live())
+    }
+
+    /// Set a window's mouse grab mode.
+    ///
+    /// The library's `SDL_SetWindowMouseGrab`: `bool SDL_SetWindowMouseGrab(SDL_Window *window, bool grabbed)`.
+    #[main_thread]
+    pub fn set_mouse_grab(&self, grabbed: bool) !-> void {
+        if !native::SDL_SetWindowMouseGrab(self.live(), grabbed) {
+            return error("SDL_SetWindowMouseGrab: {}", get_error())
+        }
+    }
+
+    /// Get a window's mouse grab mode.
+    ///
+    /// The library's `SDL_GetWindowMouseGrab`: `bool SDL_GetWindowMouseGrab(SDL_Window *window)`.
+    #[main_thread]
+    pub fn mouse_grab(&self) -> bool {
+        return native::SDL_GetWindowMouseGrab(self.live())
+    }
+
+    /// Confines the cursor to the specified area of a window.
+    ///
+    /// The library's `SDL_SetWindowMouseRect`: `bool SDL_SetWindowMouseRect(SDL_Window *window, const SDL_Rect *rect)`.
+    /// The part of the window the mouse is kept in while the window has it; `none` is the
+    /// whole of it.
+    #[main_thread]
+    pub fn set_mouse_rect(&self, rect: Rect?) !-> void {
+        let w = self.live()
+        let mut ok = false
+        if let r = rect {
+            let c = rect_to_c(r)
+            ok = native::SDL_SetWindowMouseRect(w, &c)
+        } else {
+            ok = native::SDL_SetWindowMouseRect(w, null)
+        }
+        if !ok {
+            return error("SDL_SetWindowMouseRect: {}", get_error())
+        }
+    }
+
+    /// Get the mouse confinement rectangle of a window.
+    ///
+    /// The library's `SDL_GetWindowMouseRect`: `const SDL_Rect *SDL_GetWindowMouseRect(SDL_Window *window)`.
+    #[main_thread]
+    pub fn mouse_rect(&self) -> Rect? {
+        let p = native::SDL_GetWindowMouseRect(self.live())
+        if p == null {
+            return none
+        }
+        // The window's own rectangle, read at once.
+        return rect_from_c(unsafe {
+            p^
+        })
+    }
+
+    /// Set relative mouse mode for a window.
+    ///
+    /// The library's `SDL_SetWindowRelativeMouseMode`: `bool SDL_SetWindowRelativeMouseMode(SDL_Window *window, bool enabled)`.
+    /// The mouse hidden and kept in the window, its motion reported for as long as it moves:
+    /// `MouseMotion::dx` and `dy`. What a camera turned by the mouse uses.
+    #[main_thread]
+    pub fn set_relative_mouse_mode(&self, enabled: bool) !-> void {
+        if !native::SDL_SetWindowRelativeMouseMode(self.live(), enabled) {
+            return error("SDL_SetWindowRelativeMouseMode: {}", get_error())
+        }
+    }
+
+    /// Query whether relative mouse mode is enabled for a window.
+    ///
+    /// The library's `SDL_GetWindowRelativeMouseMode`: `bool SDL_GetWindowRelativeMouseMode(SDL_Window *window)`.
+    #[main_thread]
+    pub fn relative_mouse_mode(&self) -> bool {
+        return native::SDL_GetWindowRelativeMouseMode(self.live())
+    }
+
+    /// Move the mouse cursor to the given position within the window.
+    ///
+    /// The library's `SDL_WarpMouseInWindow`: `void SDL_WarpMouseInWindow(SDL_Window *window, float x, float y)`.
+    /// It moves the mouse there, and sends a motion event as the user's hand would.
+    #[main_thread]
+    pub fn warp_mouse(&self, at: Vec2) {
+        native::SDL_WarpMouseInWindow(self.live(), at.x, at.y)
+    }
+
+    /// Set the opacity for a window.
+    ///
+    /// The library's `SDL_SetWindowOpacity`: `bool SDL_SetWindowOpacity(SDL_Window *window, float opacity)`.
+    /// 0 is clear, 1 is solid.
+    #[main_thread]
+    pub fn set_opacity(&self, opacity: f32) !-> void {
+        if !native::SDL_SetWindowOpacity(self.live(), opacity) {
+            return error("SDL_SetWindowOpacity: {}", get_error())
+        }
+    }
+
+    /// Get the opacity of a window.
+    ///
+    /// The library's `SDL_GetWindowOpacity`: `float SDL_GetWindowOpacity(SDL_Window *window)`.
+    #[main_thread]
+    pub fn opacity(&self) -> f32 {
+        return native::SDL_GetWindowOpacity(self.live())
+    }
+
+    /// Set the window as a child of a parent window.
+    ///
+    /// The library's `SDL_SetWindowParent`: `bool SDL_SetWindowParent(SDL_Window *window, SDL_Window *parent)`.
+    /// The window is kept open by its children, as `create_popup` says, from now on by the
+    /// new parent's. An error, and no change, for a parent that is this window's own child,
+    /// which SDL does not look for and would never come to the end of.
+    #[main_thread]
+    pub fn set_parent(&self, parent: (&Window)?) !-> void {
+        let w = self.live()
+        let mut p: ^mut native::SDL_Window = null
+        let mut keep: Rc<WindowHandle> = null
+        if let &new = parent {
+            p = new.live()
+            if let &h = new.m_handle {
+                if h.is_within(m) {
+                    return error("a window cannot be its own parent, or its child's child")
+                }
+            }
+            keep = new.m_handle.clone()
+        }
+        if !native::SDL_SetWindowParent(w, p) {
+            return error("SDL_SetWindowParent: {}", get_error())
+        }
+        if let &mut h = m_handle.clone() {
+            h.parent = keep
+        }
+    }
+
+    /// Toggle the state of the window as modal.
+    ///
+    /// The library's `SDL_SetWindowModal`: `bool SDL_SetWindowModal(SDL_Window *window, bool modal)`.
+    /// Whether its parent takes no input while it is open. It must have a parent.
+    #[main_thread]
+    pub fn set_modal(&self, modal: bool) !-> void {
+        if !native::SDL_SetWindowModal(self.live(), modal) {
+            return error("SDL_SetWindowModal: {}", get_error())
+        }
+    }
+
+    /// Set whether the window may have input focus.
+    ///
+    /// The library's `SDL_SetWindowFocusable`: `bool SDL_SetWindowFocusable(SDL_Window *window, bool focusable)`.
+    #[main_thread]
+    pub fn set_focusable(&self, focusable: bool) !-> void {
+        if !native::SDL_SetWindowFocusable(self.live(), focusable) {
+            return error("SDL_SetWindowFocusable: {}", get_error())
+        }
+    }
+
+    /// Display the system-level window menu.
+    ///
+    /// The library's `SDL_ShowWindowSystemMenu`: `bool SDL_ShowWindowSystemMenu(SDL_Window *window, int x, int y)`.
+    #[main_thread]
+    pub fn show_system_menu(&self, x: i32, y: i32) !-> void {
+        if !native::SDL_ShowWindowSystemMenu(self.live(), x, y) {
+            return error("SDL_ShowWindowSystemMenu: {}", get_error())
+        }
+    }
+
+    /// Request a window to demand attention from the user.
+    ///
+    /// The library's `SDL_FlashWindow`: `bool SDL_FlashWindow(SDL_Window *window, SDL_FlashOperation operation)`.
+    #[main_thread]
+    pub fn flash(&self, operation: FlashOperation) !-> void {
+        if !native::SDL_FlashWindow(self.live(), flash_operation_to_c(operation)) {
+            return error("SDL_FlashWindow: {}", get_error())
+        }
+    }
+
+    /// Sets the state of the progress bar for the given window’s taskbar icon.
+    ///
+    /// The library's `SDL_SetWindowProgressState`: `bool SDL_SetWindowProgressState(SDL_Window *window, SDL_ProgressState state)`.
+    #[main_thread]
+    pub fn set_progress_state(&self, state: ProgressState) !-> void {
+        if !native::SDL_SetWindowProgressState(self.live(), progress_state_to_c(state)) {
+            return error("SDL_SetWindowProgressState: {}", get_error())
+        }
+    }
+
+    /// Get the state of the progress bar for the given window’s taskbar icon.
+    ///
+    /// The library's `SDL_GetWindowProgressState`: `SDL_ProgressState SDL_GetWindowProgressState(SDL_Window *window)`.
+    #[main_thread]
+    pub fn progress_state(&self) -> ProgressState {
+        return ProgressState::from_value(native::SDL_GetWindowProgressState(self.live()) as i64) or .INVALID
+    }
+
+    /// Sets the value of the progress bar for the given window’s taskbar icon.
+    ///
+    /// The library's `SDL_SetWindowProgressValue`: `bool SDL_SetWindowProgressValue(SDL_Window *window, float value)`.
+    /// 0 to 1, shown when `set_progress_state` is `.NORMAL`, `.PAUSED` or `.ERROR`.
+    #[main_thread]
+    pub fn set_progress_value(&self, value: f32) !-> void {
+        if !native::SDL_SetWindowProgressValue(self.live(), value) {
+            return error("SDL_SetWindowProgressValue: {}", get_error())
+        }
+    }
+
+    /// Get the value of the progress bar for the given window’s taskbar icon.
+    ///
+    /// The library's `SDL_GetWindowProgressValue`: `float SDL_GetWindowProgressValue(SDL_Window *window)`.
+    #[main_thread]
+    pub fn progress_value(&self) -> f32 {
+        return native::SDL_GetWindowProgressValue(self.live())
+    }
+
+    /// Get the display associated with a window.
+    ///
+    /// The library's `SDL_GetDisplayForWindow`: `unsigned int SDL_GetDisplayForWindow(SDL_Window *window)`.
+    /// The display most of it is on; `none` if it is on none.
+    #[main_thread]
+    pub fn display(&self) -> u32? {
+        return some_id(native::SDL_GetDisplayForWindow(self.live()))
+    }
+
+    /// Get the pixel density of a window.
+    ///
+    /// The library's `SDL_GetWindowPixelDensity`: `float SDL_GetWindowPixelDensity(SDL_Window *window)`.
+    /// How many pixels the window has to each of its own units.
+    #[main_thread]
+    pub fn pixel_density(&self) -> f32 {
+        return native::SDL_GetWindowPixelDensity(self.live())
+    }
+
+    /// Get the content display scale relative to a window's pixel size.
+    ///
+    /// The library's `SDL_GetWindowDisplayScale`: `float SDL_GetWindowDisplayScale(SDL_Window *window)`.
+    /// How large the user wants text and buttons, 1 the usual size: what a game scales its
+    /// interface by.
+    #[main_thread]
+    pub fn display_scale(&self) -> f32 {
+        return native::SDL_GetWindowDisplayScale(self.live())
+    }
+
+    /// Get the pixel format associated with the window.
+    ///
+    /// The library's `SDL_GetWindowPixelFormat`: `SDL_PixelFormat SDL_GetWindowPixelFormat(SDL_Window *window)`.
+    #[main_thread]
+    pub fn pixel_format(&self) -> PixelFormat {
+        return PixelFormat::from_value(native::SDL_GetWindowPixelFormat(self.live()) as i64) or .UNKNOWN
+    }
+
+    /// Get the raw ICC profile data for the screen the window is currently on.
+    ///
+    /// The library's `SDL_GetWindowICCProfile`: `void *SDL_GetWindowICCProfile(SDL_Window *window, size_t *size)`.
+    /// Copied. SDL's error where the system has none to give.
+    #[main_thread]
+    pub fn icc_profile(&self) !-> List<u8> {
+        let mut size: usize = 0
+        let p = native::SDL_GetWindowICCProfile(self.live(), &mut size)
+        if p == null {
+            return error("SDL_GetWindowICCProfile: {}", get_error())
+        }
+        return take_bytes(p, size)
+    }
+
+    /// Get the properties associated with a window.
+    ///
+    /// The library's `SDL_GetWindowProperties`: `unsigned int SDL_GetWindowProperties(SDL_Window *window)`.
+    /// The window's own: SDL's are read, and the program may add its own (`properties.dz`).
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetWindowProperties(self.live()))
+    }
+
+    /// Create an OpenGL context for an OpenGL window, and make it current.
+    ///
+    /// The library's `SDL_GL_CreateContext`: `SDL_GLContextState *SDL_GL_CreateContext(SDL_Window *window)`.
+    /// It is made current, and keeps the window open. The window must have been made with
+    /// `.OPENGL`.
+    #[main_thread]
+    pub fn gl_create_context(&self) !-> GlContext {
+        let p = native::SDL_GL_CreateContext(self.live())
+        if p == null {
+            return error("SDL_GL_CreateContext: {}", get_error())
+        }
+        // SDL_GL_CreateContext's context is the caller's to destroy.
+        return unsafe {
+            GlContext{ m: p, m_window: m_handle.clone(), m_made: era(.VIDEO) }
+        }
+    }
+
+    /// Update a window with OpenGL rendering.
+    ///
+    /// The library's `SDL_GL_SwapWindow`: `bool SDL_GL_SwapWindow(SDL_Window *window)`.
+    /// It shows what was drawn. The window's context must be current.
+    #[main_thread]
+    pub fn gl_swap(&self) !-> void {
+        if !native::SDL_GL_SwapWindow(self.live()) {
+            return error("SDL_GL_SwapWindow: {}", get_error())
+        }
+    }
+
+    /// Start accepting Unicode text input events in a window.
+    ///
+    /// The library's `SDL_StartTextInput`: `bool SDL_StartTextInput(SDL_Window *window)`.
+    /// From now on what is typed comes as `Event::TextInput`, and a screen keyboard may show.
+    #[main_thread]
+    pub fn start_text_input(&self) !-> void {
+        if !native::SDL_StartTextInput(self.live()) {
+            return error("SDL_StartTextInput: {}", get_error())
+        }
+    }
+
+    /// Start accepting Unicode text input events in a window, with properties describing the
+    /// input.
+    ///
+    /// The library's `SDL_StartTextInputWithProperties`: `bool SDL_StartTextInputWithProperties(SDL_Window *window, unsigned int props)`.
+    /// `props` may hold the `PROP_TEXTINPUT_` constants' values.
+    #[main_thread]
+    pub fn start_text_input_with(&self, props: &Properties) !-> void {
+        if !native::SDL_StartTextInputWithProperties(self.live(), props.id()) {
+            return error("SDL_StartTextInputWithProperties: {}", get_error())
+        }
+    }
+
+    /// Check whether or not Unicode text input events are enabled for a window.
+    ///
+    /// The library's `SDL_TextInputActive`: `bool SDL_TextInputActive(SDL_Window *window)`.
+    #[main_thread]
+    pub fn text_input_active(&self) -> bool {
+        return native::SDL_TextInputActive(self.live())
+    }
+
+    /// Stop receiving any text input events in a window.
+    ///
+    /// The library's `SDL_StopTextInput`: `bool SDL_StopTextInput(SDL_Window *window)`.
+    #[main_thread]
+    pub fn stop_text_input(&self) !-> void {
+        if !native::SDL_StopTextInput(self.live()) {
+            return error("SDL_StopTextInput: {}", get_error())
+        }
+    }
+
+    /// Dismiss the composition window/IME without disabling the subsystem.
+    ///
+    /// The library's `SDL_ClearComposition`: `bool SDL_ClearComposition(SDL_Window *window)`.
+    #[main_thread]
+    pub fn clear_composition(&self) !-> void {
+        if !native::SDL_ClearComposition(self.live()) {
+            return error("SDL_ClearComposition: {}", get_error())
+        }
+    }
+
+    /// Set the area used to type Unicode text input.
+    ///
+    /// The library's `SDL_SetTextInputArea`: `bool SDL_SetTextInputArea(SDL_Window *window, const SDL_Rect *rect, int cursor)`.
+    /// Where text is being typed, for the system to show its candidates beside, and how far
+    /// from its left the cursor is; `none` forgets it.
+    #[main_thread]
+    pub fn set_text_input_area(&self, area: Rect?, cursor: i32) !-> void {
+        let w = self.live()
+        let mut ok = false
+        if let r = area {
+            let c = rect_to_c(r)
+            ok = native::SDL_SetTextInputArea(w, &c, cursor)
+        } else {
+            ok = native::SDL_SetTextInputArea(w, null, cursor)
+        }
+        if !ok {
+            return error("SDL_SetTextInputArea: {}", get_error())
+        }
+    }
+
+    /// Get the area used to type Unicode text input.
+    ///
+    /// The library's `SDL_GetTextInputArea`: `bool SDL_GetTextInputArea(SDL_Window *window, SDL_Rect *rect, int *cursor)`.
+    /// The area and the cursor.
+    #[main_thread]
+    pub fn text_input_area(&self) -> (Rect, i32) {
+        let mut r = native::SDL_Rect{ x: 0, y: 0, w: 0, h: 0 }
+        let mut cursor: i32 = 0
+        native::SDL_GetTextInputArea(self.live(), &mut r, &mut cursor)
+        return (rect_from_c(r), cursor)
+    }
+
+    /// Check whether the screen keyboard is shown for given window.
+    ///
+    /// The library's `SDL_ScreenKeyboardShown`: `bool SDL_ScreenKeyboardShown(SDL_Window *window)`.
+    #[main_thread]
+    pub fn screen_keyboard_shown(&self) -> bool {
+        return native::SDL_ScreenKeyboardShown(self.live())
+    }
+}
+
+/// A `Window` of the window SDL has just made for the caller.
+#[main_thread]
+fn window_of(p: ^mut native::SDL_Window, parent: Rc<WindowHandle>) -> Window {
+    // Both of SDL's ways to make a window leave it to the caller to destroy, and the handle is
+    // its one owner.
+    let handle = unsafe {
+        WindowHandle{ m: p, made: era(.VIDEO), parent: parent.clone() }
+    }
+    return Window{ m: p, m_handle: Rc<WindowHandle>(handle), m_made: era(.VIDEO) }
+}
+
+/// SDL's id, which is 0 for none.
+pub(module) fn some_id(id: u32) -> u32? {
+    if id == 0 {
+        return none
+    }
+    return id
+}
+
+// --- Displays
+
+/// The library's `SDL_DisplayMode`: a size and rate a display can show.
+pub struct DisplayMode {
+    /// The display it is a mode of.
+    pub display: u32 = 0
+    pub format:  PixelFormat = .UNKNOWN
+    pub w:       i32 = 0
+    pub h:       i32 = 0
+    /// Pixels to each unit of `w` and `h`.
+    pub pixel_density: f32 = 1
+    /// Times a second; 0 if it is not known.
+    pub refresh_rate: f32 = 0
+    /// The rate exactly, as a fraction; 0 if it is not known.
+    pub refresh_rate_numerator:   i32 = 0
+    pub refresh_rate_denominator: i32 = 0
+}
+
+/// SDL's mode, but for what it keeps in one for itself: `SDL_SetWindowFullscreenMode` finds
+/// its own by the rest.
+fn display_mode_to_c(d: DisplayMode) -> native::SDL_DisplayMode {
+    return native::SDL_DisplayMode{
+        displayID: d.display,
+        format: pixel_format_to_c(d.format),
+        w: d.w,
+        h: d.h,
+        pixel_density: d.pixel_density,
+        refresh_rate: d.refresh_rate,
+        refresh_rate_numerator: d.refresh_rate_numerator,
+        refresh_rate_denominator: d.refresh_rate_denominator,
+        internal: null,
+    }
+}
+
+/// The mode SDL lends, copied; `none` for null.
+fn display_mode_at(p: ^native::SDL_DisplayMode) -> DisplayMode? {
+    if p == null {
+        return none
+    }
+    // SDL's own mode, or one in a list it gave, read at once.
+    let c = unsafe {
+        p^
+    }
+    return DisplayMode{
+        display: c.displayID,
+        format: PixelFormat::from_value(c.format as i64) or .UNKNOWN,
+        w: c.w,
+        h: c.h,
+        pixel_density: c.pixel_density,
+        refresh_rate: c.refresh_rate,
+        refresh_rate_numerator: c.refresh_rate_numerator,
+        refresh_rate_denominator: c.refresh_rate_denominator,
+    }
+}
+
+/// Get the number of video drivers compiled into SDL.
+///
+/// The library's `SDL_GetNumVideoDrivers`: `int SDL_GetNumVideoDrivers(void)`.
+#[main_thread]
+pub fn get_num_video_drivers() -> i32 {
+    return native::SDL_GetNumVideoDrivers()
+}
+
+/// Get the name of a built in video driver.
+///
+/// The library's `SDL_GetVideoDriver`: `const char *SDL_GetVideoDriver(int index)`.
+#[main_thread]
+pub fn get_video_driver(index: i32) -> String? {
+    return text_or_none(native::SDL_GetVideoDriver(index))
+}
+
+/// Get the name of the currently initialized video driver.
+///
+/// The library's `SDL_GetCurrentVideoDriver`: `const char *SDL_GetCurrentVideoDriver(void)`.
+/// `none` before `.VIDEO` is started.
+#[main_thread]
+pub fn get_current_video_driver() -> String? {
+    return text_or_none(native::SDL_GetCurrentVideoDriver())
+}
+
+/// Get the current system theme.
+///
+/// The library's `SDL_GetSystemTheme`: `SDL_SystemTheme SDL_GetSystemTheme(void)`.
+#[main_thread]
+pub fn get_system_theme() -> SystemTheme {
+    return SystemTheme::from_value(native::SDL_GetSystemTheme() as i64) or .UNKNOWN
+}
+
+/// Get a list of currently connected displays.
+///
+/// The library's `SDL_GetDisplays`: `unsigned int *SDL_GetDisplays(int *count)`.
+/// SDL's error if `.VIDEO` is not started.
+#[main_thread]
+pub fn get_displays() !-> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetDisplays(&mut n)
+    if p == null {
+        return error("SDL_GetDisplays: {}", get_error())
+    }
+    return take_ids(p, n)
+}
+
+/// Return the primary display.
+///
+/// The library's `SDL_GetPrimaryDisplay`: `unsigned int SDL_GetPrimaryDisplay(void)`.
+#[main_thread]
+pub fn get_primary_display() !-> u32 {
+    let id = native::SDL_GetPrimaryDisplay()
+    if id == 0 {
+        return error("SDL_GetPrimaryDisplay: {}", get_error())
+    }
+    return id
+}
+
+/// Get the properties associated with a display.
+///
+/// The library's `SDL_GetDisplayProperties`: `unsigned int SDL_GetDisplayProperties(unsigned int displayID)`.
+#[main_thread]
+pub fn get_display_properties(display: u32) !-> Properties {
+    let id = native::SDL_GetDisplayProperties(display)
+    if id == 0 {
+        return error("SDL_GetDisplayProperties: {}", get_error())
+    }
+    return borrowed_properties(id)
+}
+
+/// Get the name of a display in UTF-8 encoding.
+///
+/// The library's `SDL_GetDisplayName`: `const char *SDL_GetDisplayName(unsigned int displayID)`.
+#[main_thread]
+pub fn get_display_name(display: u32) !-> String {
+    return text_or_none(native::SDL_GetDisplayName(display)) or {
+        return error("SDL_GetDisplayName: {}", get_error())
+    }
+}
+
+/// Get the desktop area represented by a display.
+///
+/// The library's `SDL_GetDisplayBounds`: `bool SDL_GetDisplayBounds(unsigned int displayID, SDL_Rect *rect)`.
+#[main_thread]
+pub fn get_display_bounds(display: u32) !-> Rect {
+    let mut r = native::SDL_Rect{ x: 0, y: 0, w: 0, h: 0 }
+    if !native::SDL_GetDisplayBounds(display, &mut r) {
+        return error("SDL_GetDisplayBounds: {}", get_error())
+    }
+    return rect_from_c(r)
+}
+
+/// Get the usable desktop area represented by a display, in screen coordinates.
+///
+/// The library's `SDL_GetDisplayUsableBounds`: `bool SDL_GetDisplayUsableBounds(unsigned int displayID, SDL_Rect *rect)`.
+#[main_thread]
+pub fn get_display_usable_bounds(display: u32) !-> Rect {
+    let mut r = native::SDL_Rect{ x: 0, y: 0, w: 0, h: 0 }
+    if !native::SDL_GetDisplayUsableBounds(display, &mut r) {
+        return error("SDL_GetDisplayUsableBounds: {}", get_error())
+    }
+    return rect_from_c(r)
+}
+
+/// Get the orientation of a display when it is unrotated.
+///
+/// The library's `SDL_GetNaturalDisplayOrientation`: `SDL_DisplayOrientation SDL_GetNaturalDisplayOrientation(unsigned int displayID)`.
+#[main_thread]
+pub fn get_natural_display_orientation(display: u32) -> DisplayOrientation {
+    return DisplayOrientation::from_value(native::SDL_GetNaturalDisplayOrientation(display) as i64) or .UNKNOWN
+}
+
+/// Get the orientation of a display.
+///
+/// The library's `SDL_GetCurrentDisplayOrientation`: `SDL_DisplayOrientation SDL_GetCurrentDisplayOrientation(unsigned int displayID)`.
+#[main_thread]
+pub fn get_current_display_orientation(display: u32) -> DisplayOrientation {
+    return DisplayOrientation::from_value(native::SDL_GetCurrentDisplayOrientation(display) as i64) or .UNKNOWN
+}
+
+/// Get the content scale of a display.
+///
+/// The library's `SDL_GetDisplayContentScale`: `float SDL_GetDisplayContentScale(unsigned int displayID)`.
+#[main_thread]
+pub fn get_display_content_scale(display: u32) !-> f32 {
+    let s = native::SDL_GetDisplayContentScale(display)
+    if s == 0 {
+        return error("SDL_GetDisplayContentScale: {}", get_error())
+    }
+    return s
+}
+
+/// Get a list of fullscreen display modes available on a display.
+///
+/// The library's `SDL_GetFullscreenDisplayModes`: `SDL_DisplayMode **SDL_GetFullscreenDisplayModes(unsigned int displayID, int *count)`.
+/// Copied, the largest and fastest first.
+#[main_thread]
+pub fn get_fullscreen_display_modes(display: u32) !-> List<DisplayMode> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetFullscreenDisplayModes(display, &mut n)
+    if p == null {
+        return error("SDL_GetFullscreenDisplayModes: {}", get_error())
+    }
+    let mut out = List<DisplayMode>()
+    for i in 0..n as usize {
+        // SDL says how many there are.
+        if let mode = display_mode_at(unsafe {
+            p[i]
+        }) {
+            out.push(mode)
+        }
+    }
+    free_list(p)
+    return out
+}
+
+/// Get the closest match to the requested display mode.
+///
+/// The library's `SDL_GetClosestFullscreenDisplayMode`: `bool SDL_GetClosestFullscreenDisplayMode(unsigned int displayID, int w, int h, float refresh_rate, bool include_high_density_modes, SDL_DisplayMode *closest)`.
+/// `none` if the display has none as large. A `refresh_rate` of 0 is the desktop's.
+#[main_thread]
+pub fn get_closest_fullscreen_display_mode(
+    display: u32,
+    w: i32,
+    h: i32,
+    refresh_rate: f32,
+    include_high_density_modes: bool
+) -> DisplayMode? {
+    let mut c = display_mode_to_c(DisplayMode{})
+    if !native::SDL_GetClosestFullscreenDisplayMode(display, w, h, refresh_rate, include_high_density_modes, &mut c) {
+        return none
+    }
+    return display_mode_at(&c)
+}
+
+/// Get information about the desktop's display mode.
+///
+/// The library's `SDL_GetDesktopDisplayMode`: `const SDL_DisplayMode *SDL_GetDesktopDisplayMode(unsigned int displayID)`.
+/// The mode of the user's desktop, also while a window has switched the display to another.
+#[main_thread]
+pub fn get_desktop_display_mode(display: u32) !-> DisplayMode {
+    return display_mode_at(native::SDL_GetDesktopDisplayMode(display)) or {
+        return error("SDL_GetDesktopDisplayMode: {}", get_error())
+    }
+}
+
+/// Get information about the current display mode.
+///
+/// The library's `SDL_GetCurrentDisplayMode`: `const SDL_DisplayMode *SDL_GetCurrentDisplayMode(unsigned int displayID)`.
+#[main_thread]
+pub fn get_current_display_mode(display: u32) !-> DisplayMode {
+    return display_mode_at(native::SDL_GetCurrentDisplayMode(display)) or {
+        return error("SDL_GetCurrentDisplayMode: {}", get_error())
+    }
+}
+
+/// Get the display containing a point.
+///
+/// The library's `SDL_GetDisplayForPoint`: `unsigned int SDL_GetDisplayForPoint(const SDL_Point *point)`.
+#[main_thread]
+pub fn get_display_for_point(point: Vec2i) !-> u32 {
+    let c = point_to_c(point)
+    let id = native::SDL_GetDisplayForPoint(&c)
+    if id == 0 {
+        return error("SDL_GetDisplayForPoint: {}", get_error())
+    }
+    return id
+}
+
+/// Get the display primarily containing a rect.
+///
+/// The library's `SDL_GetDisplayForRect`: `unsigned int SDL_GetDisplayForRect(const SDL_Rect *rect)`.
+#[main_thread]
+pub fn get_display_for_rect(rect: Rect) !-> u32 {
+    let c = rect_to_c(rect)
+    let id = native::SDL_GetDisplayForRect(&c)
+    if id == 0 {
+        return error("SDL_GetDisplayForRect: {}", get_error())
+    }
+    return id
+}
+
+/// Check whether the screensaver is currently enabled.
+///
+/// The library's `SDL_ScreenSaverEnabled`: `bool SDL_ScreenSaverEnabled(void)`.
+/// SDL turns it off when `.VIDEO` starts.
+#[main_thread]
+pub fn screen_saver_enabled() -> bool {
+    return native::SDL_ScreenSaverEnabled()
+}
+
+/// Allow the screen to be blanked by a screen saver.
+///
+/// The library's `SDL_EnableScreenSaver`: `bool SDL_EnableScreenSaver(void)`.
+#[main_thread]
+pub fn enable_screen_saver() !-> void {
+    if !native::SDL_EnableScreenSaver() {
+        return error("SDL_EnableScreenSaver: {}", get_error())
+    }
+}
+
+/// Prevent the screen from being blanked by a screen saver.
+///
+/// The library's `SDL_DisableScreenSaver`: `bool SDL_DisableScreenSaver(void)`.
+#[main_thread]
+pub fn disable_screen_saver() !-> void {
+    if !native::SDL_DisableScreenSaver() {
+        return error("SDL_DisableScreenSaver: {}", get_error())
+    }
+}
+
+// --- OpenGL
+
+/// An OpenGL context, made by `Window::gl_create_context`. It keeps its window open.
+pub struct GlContext {
+    pub(module) m:        own ^mut native::SDL_GLContextState
+    pub(module) m_window: Rc<WindowHandle>
+    pub(module) m_made:   u64
+
+    /// The context itself, for a library that takes one, as Dear ImGui's SDL3 backend does:
+    /// a `GLXContext` on X11, an `HGLRC` on Windows. It is good while this is.
+    #[main_thread]
+    pub fn native(&self) -> ^mut void in self {
+        must_live(.VIDEO, m_made, "GL context")
+        // The same pointer as another type.
+        return unsafe {
+            m as ^mut void
+        }
+    }
+
+    /// Set up an OpenGL context for rendering into an OpenGL window.
+    ///
+    /// The library's `SDL_GL_MakeCurrent`: `bool SDL_GL_MakeCurrent(SDL_Window *window, SDL_GLContextState *context)`.
+    /// `window` is the one it was made for or another like it.
+    #[main_thread]
+    pub fn make_current(&self, window: &Window) !-> void {
+        must_live(.VIDEO, m_made, "GL context")
+        if !native::SDL_GL_MakeCurrent(window.live(), m) {
+            return error("SDL_GL_MakeCurrent: {}", get_error())
+        }
+    }
+}
+
+impl Drop for GlContext {
+    /// Delete an OpenGL context.
+    ///
+    /// The library's `SDL_GL_DestroyContext`: `bool SDL_GL_DestroyContext(SDL_GLContextState *context)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.VIDEO, m_made) {
+            native::SDL_GL_DestroyContext(m)
+        }
+    }
+}
+
+/// Set an OpenGL window attribute before window creation.
+///
+/// The library's `SDL_GL_SetAttribute`: `bool SDL_GL_SetAttribute(SDL_GLAttr attr, int value)`.
+/// What the next window and context are to have, such as `CONTEXT_MAJOR_VERSION`: set before
+/// the window is made.
+#[main_thread]
+pub fn gl_set_attribute(attr: GlAttr, value: i32) !-> void {
+    if !native::SDL_GL_SetAttribute(gl_attr_to_c(attr), value) {
+        return error("SDL_GL_SetAttribute: {}", get_error())
+    }
+}
+
+/// Get the actual value for an attribute from the current context.
+///
+/// The library's `SDL_GL_GetAttribute`: `bool SDL_GL_GetAttribute(SDL_GLAttr attr, int *value)`.
+/// What the current context got, which may be more than was asked for.
+#[main_thread]
+pub fn gl_get_attribute(attr: GlAttr) !-> i32 {
+    let mut v: i32 = 0
+    if !native::SDL_GL_GetAttribute(gl_attr_to_c(attr), &mut v) {
+        return error("SDL_GL_GetAttribute: {}", get_error())
+    }
+    return v
+}
+
+/// Reset all previously set OpenGL context attributes to their default values.
+///
+/// The library's `SDL_GL_ResetAttributes`: `void SDL_GL_ResetAttributes(void)`.
+#[main_thread]
+pub fn gl_reset_attributes() {
+    native::SDL_GL_ResetAttributes()
+}
+
+/// Check if an OpenGL extension is supported for the current context.
+///
+/// The library's `SDL_GL_ExtensionSupported`: `bool SDL_GL_ExtensionSupported(const char *extension)`.
+#[main_thread]
+pub fn gl_extension_supported(extension: &cstr) -> bool {
+    return native::SDL_GL_ExtensionSupported(extension)
+}
+
+/// Get an OpenGL function by name.
+///
+/// The library's `SDL_GL_GetProcAddress`: `void (*)() SDL_GL_GetProcAddress(const char *proc)`.
+/// Null if the driver has none of that name; some drivers give one for any name. What it
+/// takes and returns only the program knows, so to call it it is cast, which is `unsafe`; a
+/// loader such as glad does so for all of OpenGL (`gl_loader`).
+#[main_thread]
+pub fn gl_get_proc_address(name: &cstr) -> ^void in name {
+    // Read as a plain address, which nothing here calls.
+    return unsafe {
+        native::SDL_GL_GetProcAddress(name) as ^void
+    }
+}
+
+/// SDL's `SDL_GL_GetProcAddress` itself, for a loader that takes a function to ask for each
+/// of OpenGL's by name: `gl::gladLoadGL(sdl::gl_loader())`, with a context current.
+pub fn gl_loader() -> #[main_thread] fn(^cstr) -> (fn())? {
+    return native::SDL_GL_GetProcAddress
+}
+
+/// Set the swap interval for the current OpenGL context.
+///
+/// The library's `SDL_GL_SetSwapInterval`: `bool SDL_GL_SetSwapInterval(int interval)`.
+/// 1 waits for the display before each swap, 0 does not, and -1 waits unless it is late. SDL's
+/// error if the driver has no such way, or no context is current.
+#[main_thread]
+pub fn gl_set_swap_interval(interval: i32) !-> void {
+    if !native::SDL_GL_SetSwapInterval(interval) {
+        return error("SDL_GL_SetSwapInterval: {}", get_error())
+    }
+}
+
+/// Get the swap interval for the current OpenGL context.
+///
+/// The library's `SDL_GL_GetSwapInterval`: `bool SDL_GL_GetSwapInterval(int *interval)`.
+#[main_thread]
+pub fn gl_get_swap_interval() !-> i32 {
+    let mut v: i32 = 0
+    if !native::SDL_GL_GetSwapInterval(&mut v) {
+        return error("SDL_GL_GetSwapInterval: {}", get_error())
+    }
+    return v
+}

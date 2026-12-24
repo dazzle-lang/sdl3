@@ -1,0 +1,261 @@
+// What of SDL this binding leaves out, and why. Each file says what it leaves out of its own
+// header beside what it binds; these are whole headers, and SDL's own C library.
+//
+// Next, for 0.2.0.
+//
+// Not bound: `SDL_AddSurfaceAlternateImage`, `SDL_BlitSurface`, `SDL_BlitSurface9Grid`,
+// `SDL_BlitSurfaceScaled`, `SDL_BlitSurfaceTiled`, `SDL_BlitSurfaceTiledWithScale`,
+// `SDL_BlitSurfaceUnchecked`, `SDL_BlitSurfaceUncheckedScaled`, `SDL_ClearSurface`,
+// `SDL_Color`, `SDL_ComposeCustomBlendMode`, `SDL_ConvertPixels`,
+// `SDL_ConvertPixelsAndColorspace`, `SDL_ConvertSurface`, `SDL_ConvertSurfaceAndColorspace`,
+// `SDL_CreatePalette`, `SDL_CreateSurface`, `SDL_CreateSurfaceFrom`,
+// `SDL_CreateSurfacePalette`, `SDL_DestroyPalette`, `SDL_DestroySurface`,
+// `SDL_DuplicateSurface`, `SDL_FColor`, `SDL_FillSurfaceRect`, `SDL_FillSurfaceRects`,
+// `SDL_FlipSurface`, `SDL_GetMasksForPixelFormat`, `SDL_GetPixelFormatDetails`,
+// `SDL_GetPixelFormatForMasks`, `SDL_GetPixelFormatName`, `SDL_GetRGB`, `SDL_GetRGBA`,
+// `SDL_GetSurfaceAlphaMod`, `SDL_GetSurfaceBlendMode`, `SDL_GetSurfaceClipRect`,
+// `SDL_GetSurfaceColorKey`, `SDL_GetSurfaceColorMod`, `SDL_GetSurfaceColorspace`,
+// `SDL_GetSurfaceImages`, `SDL_GetSurfacePalette`, `SDL_GetSurfaceProperties`, `SDL_LoadBMP`,
+// `SDL_LoadBMP_IO`, `SDL_LoadPNG`, `SDL_LoadPNG_IO`, `SDL_LoadSurface`, `SDL_LoadSurface_IO`,
+// `SDL_LockSurface`, `SDL_MapRGB`, `SDL_MapRGBA`, `SDL_MapSurfaceRGB`, `SDL_MapSurfaceRGBA`,
+// `SDL_PremultiplyAlpha`, `SDL_PremultiplySurfaceAlpha`, `SDL_ReadSurfacePixel`,
+// `SDL_ReadSurfacePixelFloat`, `SDL_RemoveSurfaceAlternateImages`, `SDL_RotateSurface`,
+// `SDL_SaveBMP`, `SDL_SaveBMP_IO`, `SDL_SavePNG`, `SDL_SavePNG_IO`, `SDL_ScaleSurface`,
+// `SDL_SetPaletteColors`, `SDL_SetSurfaceAlphaMod`, `SDL_SetSurfaceBlendMode`,
+// `SDL_SetSurfaceClipRect`, `SDL_SetSurfaceColorKey`, `SDL_SetSurfaceColorMod`,
+// `SDL_SetSurfaceColorspace`, `SDL_SetSurfacePalette`, `SDL_SetSurfaceRLE`,
+// `SDL_StretchSurface`, `SDL_SurfaceHasAlternateImages`, `SDL_SurfaceHasColorKey`,
+// `SDL_SurfaceHasRLE`, `SDL_UnlockSurface`, `SDL_WriteSurfacePixel`,
+// `SDL_WriteSurfacePixelFloat`: pictures in memory, for 0.2.0.
+//
+// Not bound: `SDL_AddVulkanRenderSemaphores`, `SDL_ConvertEventToRenderCoordinates`,
+// `SDL_CreateGPURenderState`, `SDL_CreateGPURenderer`, `SDL_CreateRenderer`,
+// `SDL_CreateRendererWithProperties`, `SDL_CreateSoftwareRenderer`, `SDL_CreateTexture`,
+// `SDL_CreateTextureFromSurface`, `SDL_CreateTextureWithProperties`,
+// `SDL_CreateWindowAndRenderer`, `SDL_DestroyGPURenderState`, `SDL_DestroyRenderer`,
+// `SDL_DestroyTexture`, `SDL_FlushRenderer`, `SDL_GetCurrentRenderOutputSize`,
+// `SDL_GetDefaultTextureScaleMode`, `SDL_GetGPURendererDevice`, `SDL_GetNumRenderDrivers`,
+// `SDL_GetRenderClipRect`, `SDL_GetRenderColorScale`, `SDL_GetRenderDrawBlendMode`,
+// `SDL_GetRenderDrawColor`, `SDL_GetRenderDrawColorFloat`, `SDL_GetRenderDriver`,
+// `SDL_GetRenderLogicalPresentation`, `SDL_GetRenderLogicalPresentationRect`,
+// `SDL_GetRenderMetalCommandEncoder`, `SDL_GetRenderMetalLayer`, `SDL_GetRenderOutputSize`,
+// `SDL_GetRenderSafeArea`, `SDL_GetRenderScale`, `SDL_GetRenderTarget`,
+// `SDL_GetRenderTextureAddressMode`, `SDL_GetRenderVSync`, `SDL_GetRenderViewport`,
+// `SDL_GetRenderWindow`, `SDL_GetRenderer`, `SDL_GetRendererFromTexture`,
+// `SDL_GetRendererName`, `SDL_GetRendererProperties`, `SDL_GetTextureAlphaMod`,
+// `SDL_GetTextureAlphaModFloat`, `SDL_GetTextureBlendMode`, `SDL_GetTextureColorMod`,
+// `SDL_GetTextureColorModFloat`, `SDL_GetTexturePalette`, `SDL_GetTextureProperties`,
+// `SDL_GetTextureScaleMode`, `SDL_GetTextureSize`, `SDL_LockTexture`,
+// `SDL_LockTextureToSurface`, `SDL_RenderClear`, `SDL_RenderClipEnabled`,
+// `SDL_RenderCoordinatesFromWindow`, `SDL_RenderCoordinatesToWindow`, `SDL_RenderDebugText`,
+// `SDL_RenderDebugTextFormat`, `SDL_RenderEvent`, `SDL_RenderFillRect`, `SDL_RenderFillRects`,
+// `SDL_RenderGeometry`, `SDL_RenderGeometryRaw`, `SDL_RenderLine`, `SDL_RenderLines`,
+// `SDL_RenderPoint`, `SDL_RenderPoints`, `SDL_RenderPresent`, `SDL_RenderReadPixels`,
+// `SDL_RenderRect`, `SDL_RenderRects`, `SDL_RenderTexture`, `SDL_RenderTexture9Grid`,
+// `SDL_RenderTexture9GridTiled`, `SDL_RenderTextureAffine`, `SDL_RenderTextureRotated`,
+// `SDL_RenderTextureTiled`, `SDL_RenderViewportSet`, `SDL_SetDefaultTextureScaleMode`,
+// `SDL_SetGPURenderState`, `SDL_SetGPURenderStateFragmentUniforms`, `SDL_SetRenderClipRect`,
+// `SDL_SetRenderColorScale`, `SDL_SetRenderDrawBlendMode`, `SDL_SetRenderDrawColor`,
+// `SDL_SetRenderDrawColorFloat`, `SDL_SetRenderLogicalPresentation`, `SDL_SetRenderScale`,
+// `SDL_SetRenderTarget`, `SDL_SetRenderTextureAddressMode`, `SDL_SetRenderVSync`,
+// `SDL_SetRenderViewport`, `SDL_SetTextureAlphaMod`, `SDL_SetTextureAlphaModFloat`,
+// `SDL_SetTextureBlendMode`, `SDL_SetTextureColorMod`, `SDL_SetTextureColorModFloat`,
+// `SDL_SetTexturePalette`, `SDL_SetTextureScaleMode`, `SDL_Texture`, `SDL_UnlockTexture`,
+// `SDL_UpdateNVTexture`, `SDL_UpdateTexture`, `SDL_UpdateYUVTexture`, `SDL_Vertex`: the 2D
+// renderer and its textures, for 0.2.0.
+//
+// Not bound: `SDL_CloseSensor`, `SDL_GetSensorData`, `SDL_GetSensorFromID`, `SDL_GetSensorID`,
+// `SDL_GetSensorName`, `SDL_GetSensorNameForID`, `SDL_GetSensorNonPortableType`,
+// `SDL_GetSensorNonPortableTypeForID`, `SDL_GetSensorProperties`, `SDL_GetSensorType`,
+// `SDL_GetSensorTypeForID`, `SDL_GetSensors`, `SDL_OpenSensor`, `SDL_UpdateSensors`: a phone's
+// own sensors, for 0.2.0; a gamepad's are `Gamepad::sensor_data` and `GamepadSensorEvent`.
+//
+// Not bound: `SDL_Finger`, `SDL_GetPenDeviceType`, `SDL_GetTouchDeviceName`,
+// `SDL_GetTouchDeviceType`, `SDL_GetTouchDevices`, `SDL_GetTouchFingers`, `SDL_PenAxisEvent`,
+// `SDL_PenButtonEvent`, `SDL_PenMotionEvent`, `SDL_PenProximityEvent`, `SDL_PenTouchEvent`: a
+// list of the devices, for 0.2.0. A finger comes as `TouchFingerEvent`; a pen as an
+// `OtherEvent`, and moves the mouse too.
+//
+// Not bound: `SDL_AcquireCameraFrame`, `SDL_CameraDeviceEvent`, `SDL_CameraSpec`,
+// `SDL_CloseCamera`, `SDL_GetCameraDriver`, `SDL_GetCameraFormat`, `SDL_GetCameraID`,
+// `SDL_GetCameraName`, `SDL_GetCameraPermissionState`, `SDL_GetCameraPosition`,
+// `SDL_GetCameraProperties`, `SDL_GetCameraSupportedFormats`, `SDL_GetCameras`,
+// `SDL_GetCurrentCameraDriver`, `SDL_GetNumCameraDrivers`, `SDL_OpenCamera`,
+// `SDL_ReleaseCameraFrame`: for 0.2.0.
+//
+// Not bound: `SDL_ShowFileDialogWithProperties`, `SDL_ShowOpenFileDialog`,
+// `SDL_ShowOpenFolderDialog`, `SDL_ShowSaveFileDialog`: SDL calls back with the names on a
+// thread that may be its own; for 0.2.0.
+//
+// Next, for 0.3.0.
+//
+// Not bound: `SDL_AcquireGPUCommandBuffer`, `SDL_AcquireGPUSwapchainTexture`,
+// `SDL_BeginGPUComputePass`, `SDL_BeginGPUCopyPass`, `SDL_BeginGPURenderPass`,
+// `SDL_BindGPUComputePipeline`, `SDL_BindGPUComputeSamplers`,
+// `SDL_BindGPUComputeStorageBuffers`, `SDL_BindGPUComputeStorageTextures`,
+// `SDL_BindGPUFragmentSamplers`, `SDL_BindGPUFragmentStorageBuffers`,
+// `SDL_BindGPUFragmentStorageTextures`, `SDL_BindGPUGraphicsPipeline`,
+// `SDL_BindGPUIndexBuffer`, `SDL_BindGPUVertexBuffers`, `SDL_BindGPUVertexSamplers`,
+// `SDL_BindGPUVertexStorageBuffers`, `SDL_BindGPUVertexStorageTextures`, `SDL_BlitGPUTexture`,
+// `SDL_CalculateGPUTextureFormatSize`, `SDL_CancelGPUCommandBuffer`,
+// `SDL_ClaimWindowForGPUDevice`, `SDL_CopyGPUBufferToBuffer`, `SDL_CopyGPUTextureToTexture`,
+// `SDL_CreateGPUBuffer`, `SDL_CreateGPUComputePipeline`, `SDL_CreateGPUDevice`,
+// `SDL_CreateGPUDeviceWithProperties`, `SDL_CreateGPUGraphicsPipeline`,
+// `SDL_CreateGPUSampler`, `SDL_CreateGPUShader`, `SDL_CreateGPUTexture`,
+// `SDL_CreateGPUTransferBuffer`, `SDL_DestroyGPUDevice`, `SDL_DispatchGPUCompute`,
+// `SDL_DispatchGPUComputeIndirect`, `SDL_DownloadFromGPUBuffer`, `SDL_DownloadFromGPUTexture`,
+// `SDL_DrawGPUIndexedPrimitives`, `SDL_DrawGPUIndexedPrimitivesIndirect`,
+// `SDL_DrawGPUPrimitives`, `SDL_DrawGPUPrimitivesIndirect`, `SDL_EndGPUComputePass`,
+// `SDL_EndGPUCopyPass`, `SDL_EndGPURenderPass`, `SDL_GPUBufferCreateInfo`,
+// `SDL_GPUColorTargetBlendState`, `SDL_GPUColorTargetDescription`, `SDL_GPUDepthStencilState`,
+// `SDL_GPUIndexedIndirectDrawCommand`, `SDL_GPUIndirectDispatchCommand`,
+// `SDL_GPUIndirectDrawCommand`, `SDL_GPUMultisampleState`, `SDL_GPURasterizerState`,
+// `SDL_GPUSamplerCreateInfo`, `SDL_GPUStencilOpState`, `SDL_GPUSupportsProperties`,
+// `SDL_GPUSupportsShaderFormats`, `SDL_GPUTextureCreateInfo`,
+// `SDL_GPUTextureFormatTexelBlockSize`, `SDL_GPUTextureSupportsFormat`,
+// `SDL_GPUTextureSupportsSampleCount`, `SDL_GPUTransferBufferCreateInfo`,
+// `SDL_GPUVertexAttribute`, `SDL_GPUVertexBufferDescription`, `SDL_GPUViewport`,
+// `SDL_GenerateMipmapsForGPUTexture`, `SDL_GetGPUDeviceDriver`, `SDL_GetGPUDeviceProperties`,
+// `SDL_GetGPUDriver`, `SDL_GetGPUShaderFormats`, `SDL_GetGPUSwapchainTextureFormat`,
+// `SDL_GetGPUTextureFormatFromPixelFormat`, `SDL_GetNumGPUDrivers`,
+// `SDL_GetPixelFormatFromGPUTextureFormat`, `SDL_InsertGPUDebugLabel`,
+// `SDL_MapGPUTransferBuffer`, `SDL_PopGPUDebugGroup`, `SDL_PushGPUComputeUniformData`,
+// `SDL_PushGPUDebugGroup`, `SDL_PushGPUFragmentUniformData`, `SDL_PushGPUVertexUniformData`,
+// `SDL_QueryGPUFence`, `SDL_ReleaseGPUBuffer`, `SDL_ReleaseGPUComputePipeline`,
+// `SDL_ReleaseGPUFence`, `SDL_ReleaseGPUGraphicsPipeline`, `SDL_ReleaseGPUSampler`,
+// `SDL_ReleaseGPUShader`, `SDL_ReleaseGPUTexture`, `SDL_ReleaseGPUTransferBuffer`,
+// `SDL_ReleaseWindowFromGPUDevice`, `SDL_SetGPUAllowedFramesInFlight`,
+// `SDL_SetGPUBlendConstants`, `SDL_SetGPUBufferName`, `SDL_SetGPUScissor`,
+// `SDL_SetGPUStencilReference`, `SDL_SetGPUSwapchainParameters`, `SDL_SetGPUTextureName`,
+// `SDL_SetGPUViewport`, `SDL_SubmitGPUCommandBuffer`,
+// `SDL_SubmitGPUCommandBufferAndAcquireFence`, `SDL_UnmapGPUTransferBuffer`,
+// `SDL_UploadToGPUBuffer`, `SDL_UploadToGPUTexture`, `SDL_WaitAndAcquireGPUSwapchainTexture`,
+// `SDL_WaitForGPUFences`, `SDL_WaitForGPUIdle`, `SDL_WaitForGPUSwapchain`,
+// `SDL_WindowSupportsGPUPresentMode`, `SDL_WindowSupportsGPUSwapchainComposition`: the GPU
+// API, for 0.3.0.
+//
+// What Dazzle has of its own.
+//
+// Not bound: `SDL_AddAtomicInt`, `SDL_AddAtomicU32`, `SDL_AtomicInt`, `SDL_AtomicU32`,
+// `SDL_BroadcastCondition`, `SDL_CleanupTLS`, `SDL_CompareAndSwapAtomicInt`,
+// `SDL_CompareAndSwapAtomicPointer`, `SDL_CompareAndSwapAtomicU32`, `SDL_CreateCondition`,
+// `SDL_CreateMutex`, `SDL_CreateRWLock`, `SDL_CreateSemaphore`, `SDL_CreateThreadRuntime`,
+// `SDL_CreateThreadWithPropertiesRuntime`, `SDL_DestroyCondition`, `SDL_DestroyMutex`,
+// `SDL_DestroyRWLock`, `SDL_DestroySemaphore`, `SDL_DetachThread`, `SDL_GetAtomicInt`,
+// `SDL_GetAtomicPointer`, `SDL_GetAtomicU32`, `SDL_GetCurrentThreadID`,
+// `SDL_GetSemaphoreValue`, `SDL_GetTLS`, `SDL_GetThreadID`, `SDL_GetThreadName`,
+// `SDL_GetThreadState`, `SDL_LockMutex`, `SDL_LockRWLockForReading`,
+// `SDL_LockRWLockForWriting`, `SDL_LockSpinlock`, `SDL_MemoryBarrierAcquireFunction`,
+// `SDL_MemoryBarrierReleaseFunction`, `SDL_SetAtomicInt`, `SDL_SetAtomicPointer`,
+// `SDL_SetAtomicU32`, `SDL_SetCurrentThreadPriority`, `SDL_SetInitialized`, `SDL_SetTLS`,
+// `SDL_ShouldInit`, `SDL_ShouldQuit`, `SDL_SignalCondition`, `SDL_SignalSemaphore`,
+// `SDL_TryLockMutex`, `SDL_TryLockRWLockForReading`, `SDL_TryLockRWLockForWriting`,
+// `SDL_TryLockSpinlock`, `SDL_TryWaitSemaphore`, `SDL_UnlockMutex`, `SDL_UnlockRWLock`,
+// `SDL_UnlockSpinlock`, `SDL_WaitCondition`, `SDL_WaitConditionTimeout`, `SDL_WaitSemaphore`,
+// `SDL_WaitSemaphoreTimeout`, `SDL_WaitThread`: Dazzle's own threads, locks and atomics
+// (`std::sync`) know what may cross from one thread to another, which SDL's cannot say.
+//
+// Not bound: `SDL_GetMemoryFunctions`, `SDL_GetNumAllocations`,
+// `SDL_GetOriginalMemoryFunctions`, `SDL_SetMemoryFunctions`, `SDL_StepBackUTF8`,
+// `SDL_StepUTF8`, `SDL_UCS4ToUTF8`, `SDL_abs`, `SDL_acos`, `SDL_acosf`, `SDL_aligned_alloc`,
+// `SDL_aligned_free`, `SDL_asin`, `SDL_asinf`, `SDL_asprintf`, `SDL_atan`, `SDL_atan2`,
+// `SDL_atan2f`, `SDL_atanf`, `SDL_atof`, `SDL_atoi`, `SDL_bsearch`, `SDL_bsearch_r`,
+// `SDL_calloc`, `SDL_ceil`, `SDL_ceilf`, `SDL_copysign`, `SDL_copysignf`, `SDL_cos`,
+// `SDL_cosf`, `SDL_crc16`, `SDL_crc32`, `SDL_exp`, `SDL_expf`, `SDL_fabs`, `SDL_fabsf`,
+// `SDL_floor`, `SDL_floorf`, `SDL_fmod`, `SDL_fmodf`, `SDL_free`, `SDL_getenv`,
+// `SDL_getenv_unsafe`, `SDL_iconv`, `SDL_iconv_close`, `SDL_iconv_open`, `SDL_iconv_string`,
+// `SDL_isalnum`, `SDL_isalpha`, `SDL_isblank`, `SDL_iscntrl`, `SDL_isdigit`, `SDL_isgraph`,
+// `SDL_isinf`, `SDL_isinff`, `SDL_islower`, `SDL_isnan`, `SDL_isnanf`, `SDL_isprint`,
+// `SDL_ispunct`, `SDL_isspace`, `SDL_isupper`, `SDL_isxdigit`, `SDL_itoa`, `SDL_lltoa`,
+// `SDL_log`, `SDL_log10`, `SDL_log10f`, `SDL_logf`, `SDL_lround`, `SDL_lroundf`, `SDL_ltoa`,
+// `SDL_malloc`, `SDL_memcmp`, `SDL_memcpy`, `SDL_memmove`, `SDL_memset`, `SDL_memset4`,
+// `SDL_modf`, `SDL_modff`, `SDL_murmur3_32`, `SDL_pow`, `SDL_powf`, `SDL_qsort`,
+// `SDL_qsort_r`, `SDL_rand`, `SDL_rand_bits`, `SDL_rand_bits_r`, `SDL_rand_r`, `SDL_randf`,
+// `SDL_randf_r`, `SDL_realloc`, `SDL_round`, `SDL_roundf`, `SDL_scalbn`, `SDL_scalbnf`,
+// `SDL_setenv_unsafe`, `SDL_sin`, `SDL_sinf`, `SDL_size_add_check_overflow`,
+// `SDL_size_add_check_overflow_builtin`, `SDL_size_mul_check_overflow`,
+// `SDL_size_mul_check_overflow_builtin`, `SDL_snprintf`, `SDL_sqrt`, `SDL_sqrtf`, `SDL_srand`,
+// `SDL_strcasecmp`, `SDL_strcasestr`, `SDL_strchr`, `SDL_strcmp`, `SDL_strdup`, `SDL_strlcat`,
+// `SDL_strlcpy`, `SDL_strlen`, `SDL_strlwr`, `SDL_strncasecmp`, `SDL_strncmp`, `SDL_strndup`,
+// `SDL_strnlen`, `SDL_strnstr`, `SDL_strpbrk`, `SDL_strrchr`, `SDL_strrev`, `SDL_strstr`,
+// `SDL_strtod`, `SDL_strtok_r`, `SDL_strtol`, `SDL_strtoll`, `SDL_strtoul`, `SDL_strtoull`,
+// `SDL_strupr`, `SDL_tan`, `SDL_tanf`, `SDL_tolower`, `SDL_toupper`, `SDL_trunc`,
+// `SDL_truncf`, `SDL_uitoa`, `SDL_ulltoa`, `SDL_ultoa`, `SDL_unsetenv_unsafe`,
+// `SDL_utf8strlcpy`, `SDL_utf8strlen`, `SDL_utf8strnlen`, `SDL_vasprintf`, `SDL_vsnprintf`,
+// `SDL_vsscanf`, `SDL_vswprintf`: SDL's copy of the C library; Dazzle's `std` does this.
+//
+// Not bound: `SDL_HasExactlyOneBitSet32`, `SDL_MostSignificantBitIndex32`, `SDL_SwapFloat`:
+// integers and floats have these as methods in Dazzle.
+//
+// Not bound: `SDL_GetAssertionHandler`, `SDL_GetAssertionReport`,
+// `SDL_GetDefaultAssertionHandler`, `SDL_ReportAssertion`, `SDL_ResetAssertionReport`,
+// `SDL_SetAssertionHandler`: `assert!` and `panic!`.
+//
+// Not bound: `SDL_GetDefaultLogOutputFunction`, `SDL_GetLogOutputFunction`,
+// `SDL_GetLogPriority`, `SDL_Log`, `SDL_LogCritical`, `SDL_LogDebug`, `SDL_LogError`,
+// `SDL_LogInfo`, `SDL_LogMessage`, `SDL_LogMessageV`, `SDL_LogTrace`, `SDL_LogVerbose`,
+// `SDL_LogWarn`, `SDL_ResetLogPriorities`, `SDL_SetLogOutputFunction`, `SDL_SetLogPriorities`,
+// `SDL_SetLogPriority`, `SDL_SetLogPriorityPrefix`: `println!` and `eprintln!`; SDL calls a
+// function given to it on whatever thread logs.
+//
+// Not bound: `SDL_LoadFunction`, `SDL_LoadObject`, `SDL_UnloadObject`: a function got by its
+// name has no type to check a call against.
+//
+// Not bound: `SDL_AsyncIOFromFile`, `SDL_CloseAsyncIO`, `SDL_CreateAsyncIOQueue`,
+// `SDL_DestroyAsyncIOQueue`, `SDL_GetAsyncIOResult`, `SDL_GetAsyncIOSize`,
+// `SDL_LoadFileAsync`, `SDL_ReadAsyncIO`, `SDL_SignalAsyncIOQueue`, `SDL_WaitAsyncIOResult`,
+// `SDL_WriteAsyncIO`: SDL writes into the program's memory from a thread of its own until a
+// queue says it is done, which no lifetime here can say; a thread with an `IoStream` of its
+// own reads a file beside the game.
+//
+// What few programs need, or cannot use from here.
+//
+// Not bound: `SDL_CloseHaptic`, `SDL_CreateHapticEffect`, `SDL_DestroyHapticEffect`,
+// `SDL_GetHapticEffectStatus`, `SDL_GetHapticFeatures`, `SDL_GetHapticFromID`,
+// `SDL_GetHapticID`, `SDL_GetHapticName`, `SDL_GetHapticNameForID`, `SDL_GetHaptics`,
+// `SDL_GetMaxHapticEffects`, `SDL_GetMaxHapticEffectsPlaying`, `SDL_GetNumHapticAxes`,
+// `SDL_HapticConstant`, `SDL_HapticEffectSupported`, `SDL_HapticLeftRight`,
+// `SDL_HapticPeriodic`, `SDL_HapticRamp`, `SDL_HapticRumbleSupported`, `SDL_InitHapticRumble`,
+// `SDL_IsJoystickHaptic`, `SDL_IsMouseHaptic`, `SDL_OpenHaptic`, `SDL_OpenHapticFromJoystick`,
+// `SDL_OpenHapticFromMouse`, `SDL_PauseHaptic`, `SDL_PlayHapticRumble`, `SDL_ResumeHaptic`,
+// `SDL_RunHapticEffect`, `SDL_SetHapticAutocenter`, `SDL_SetHapticGain`,
+// `SDL_StopHapticEffect`, `SDL_StopHapticEffects`, `SDL_StopHapticRumble`,
+// `SDL_UpdateHapticEffect`: SDL's force feedback, for wheels and joysticks with effects;
+// `Gamepad::rumble` and `Joystick::rumble` shake a pad.
+//
+// Not bound: `SDL_hid_ble_scan`, `SDL_hid_close`, `SDL_hid_device_change_count`,
+// `SDL_hid_enumerate`, `SDL_hid_exit`, `SDL_hid_free_enumeration`, `SDL_hid_get_device_info`,
+// `SDL_hid_get_feature_report`, `SDL_hid_get_input_report`, `SDL_hid_get_properties`,
+// `SDL_hid_get_report_descriptor`, `SDL_hid_init`, `SDL_hid_open_path`, `SDL_hid_read`,
+// `SDL_hid_read_timeout`, `SDL_hid_send_feature_report`, `SDL_hid_set_nonblocking`,
+// `SDL_hid_write`: raw USB and Bluetooth devices, which SDL's joystick drivers read for a
+// program.
+//
+// Not bound: `SDL_Metal_CreateView`, `SDL_Metal_DestroyView`, `SDL_Metal_GetLayer`: Apple's
+// layer for a renderer of the program's own.
+//
+// Not bound: `SDL_ClickTrayEntry`, `SDL_CreateTray`, `SDL_CreateTrayMenu`,
+// `SDL_CreateTraySubmenu`, `SDL_DestroyTray`, `SDL_GetTrayEntries`, `SDL_GetTrayEntryChecked`,
+// `SDL_GetTrayEntryEnabled`, `SDL_GetTrayEntryLabel`, `SDL_GetTrayEntryParent`,
+// `SDL_GetTrayMenu`, `SDL_GetTrayMenuParentEntry`, `SDL_GetTrayMenuParentTray`,
+// `SDL_GetTraySubmenu`, `SDL_InsertTrayEntryAt`, `SDL_RemoveTrayEntry`,
+// `SDL_SetTrayEntryCallback`, `SDL_SetTrayEntryChecked`, `SDL_SetTrayEntryEnabled`,
+// `SDL_SetTrayEntryLabel`, `SDL_SetTrayIcon`, `SDL_SetTrayTooltip`, `SDL_UpdateTrays`: an icon
+// beside the system's clock, whose menus call back; no game has asked for it.
+//
+// Not bound: `SDL_OnApplicationDidEnterBackground`, `SDL_OnApplicationDidEnterForeground`,
+// `SDL_OnApplicationDidReceiveMemoryWarning`, `SDL_OnApplicationWillEnterBackground`,
+// `SDL_OnApplicationWillEnterForeground`, `SDL_OnApplicationWillTerminate`,
+// `SDL_SetLinuxThreadPriority`, `SDL_SetLinuxThreadPriorityAndPolicy`, `SDL_SetX11EventHook`:
+// what an iOS or Android program with no `main` of SDL's calls, the priority of a Linux
+// thread, and a hook into X11's events.
+//
+// Not bound: `SDL_CommonEvent`, `SDL_GamepadBinding_input_axis`,
+// `SDL_GamepadBinding_input_hat`, `SDL_GamepadBinding_output_axis`, `SDL_MessageBoxColor`,
+// `SDL_SetAudioPostmixCallback`, `SDL_SetAudioStreamGetCallback`,
+// `SDL_SetAudioStreamPutCallback`: SDL's callbacks for sound, the head of every event, the
+// colours of a message box only old X11 shows, and the parts of a binding `Gamepad::mapping`
+// has as text.
+//
+// Not bound: `SDL_SetMainReady`: `init` calls it.
+// Not bound: `SDL_GDKSuspendComplete`: for a program on Microsoft's consoles.

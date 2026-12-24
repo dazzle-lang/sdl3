@@ -1,0 +1,280 @@
+// Other programs, run with what they read and write as pipes.
+//
+// A process is the program's and no part of SDL's: dropping its handle, before `quit` or
+// after, lets it go on by itself, closes the pipes to it, and forgets it. `kill` stops it.
+//
+// Its pipes are read and written through its `Process`: SDL closes them with the process, so
+// a stream handed out would have to be watched for that.
+//
+// Not bound: `SDL_CreateProcess`: `Process::create` calls the one with properties, which does
+// all it does.
+// Not bound: `SDL_GetProcessInput`, `SDL_GetProcessOutput`: they lend the pipes, which
+// `write_input`, `close_input` and `read_output` use.
+// Not bound: `SDL_CreateEnvironment`, `SDL_DestroyEnvironment`, `SDL_GetEnvironment`,
+// `SDL_GetEnvironmentVariable`, `SDL_GetEnvironmentVariables`,
+// `SDL_SetEnvironmentVariable`, `SDL_UnsetEnvironmentVariable`: a process's variables are
+// `ProcessOptions::environment`, and this program's are read with `std`.
+
+/// Where a process's input, output or errors go.
+pub enum ProcessIo {
+    /// Where this program's own go.
+    INHERITED
+    /// Nowhere; input is empty.
+    NULL
+    /// To this program, through the `Process`.
+    PIPE
+}
+
+/// A variable of a process's environment.
+pub struct EnvironmentVariable {
+    pub name:  String
+    pub value: String
+}
+
+/// How `Process::create_with` starts a process.
+pub struct ProcessOptions {
+    pub input:  ProcessIo = .NULL
+    pub output: ProcessIo = .INHERITED
+    pub errors: ProcessIo = .INHERITED
+    /// Its errors written where its output goes, in the order it writes them.
+    pub errors_to_output: bool = false
+    /// The folder it starts in; `none` is this program's.
+    pub working_directory: String?
+    /// Added to this program's own variables, or in place of them.
+    pub environment: List<EnvironmentVariable>
+    /// Started without this program's variables.
+    pub clean_environment: bool = false
+    /// Left to itself: `wait` says nothing of how it ended.
+    pub background: bool = false
+}
+
+/// A program running, or one that has ended.
+pub struct Process {
+    pub(module) m: own ^mut native::SDL_Process
+
+    /// Runs the program `args[0]` with the rest of `args`, as SDL's `SDL_CreateProcess`. With
+    /// `pipe`, its input and output are pipes: `write_input`, `read_output`, `read_all`.
+    #[main_thread]
+    pub fn create(args: &[]&cstr, pipe: bool) !-> Process {
+        let mut options = ProcessOptions{}
+        if pipe {
+            options.input = .PIPE
+            options.output = .PIPE
+        }
+        return Process::create_with(args, &options)
+    }
+
+    /// Create a new process with the specified properties.
+    ///
+    /// The library's `SDL_CreateProcessWithProperties`: `SDL_Process *SDL_CreateProcessWithProperties(unsigned int props)`.
+    /// SDL's error if there is no such program.
+    #[main_thread]
+    pub fn create_with(args: &[]&cstr, options: &ProcessOptions) !-> Process {
+        let props = Properties::create() or return
+        // C's list of the arguments, which ends at a null.
+        let mut list = List<^cstr>()
+        for a in args {
+            list.push(a)
+        }
+        list.push(null)
+        // SDL reads the list, and the environment below, before the call that starts the
+        // process returns, and `props` goes when this function does.
+        unsafe {
+            native::SDL_SetPointerProperty(props.id(), native::SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (&mut list[..]).ptr as ^mut void)
+        }
+        props.set_number(PROP_PROCESS_CREATE_STDIN_NUMBER, io_to_c(options.input)) or return
+        props.set_number(PROP_PROCESS_CREATE_STDOUT_NUMBER, io_to_c(options.output)) or return
+        props.set_number(PROP_PROCESS_CREATE_STDERR_NUMBER, io_to_c(options.errors)) or return
+        props.set_bool(PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, options.errors_to_output) or return
+        props.set_bool(PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, options.background) or return
+        if let &dir = options.working_directory {
+            props.set_string(PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, dir.as_cstr()) or return
+        }
+        let env = native::SDL_CreateEnvironment(!options.clean_environment)
+        if env == null {
+            return error("SDL_CreateEnvironment: {}", get_error())
+        }
+        defer native::SDL_DestroyEnvironment(env)
+        for &v in options.environment {
+            if !native::SDL_SetEnvironmentVariable(env, v.name.as_cstr(), v.value.as_cstr(), true) {
+                return error("SDL_SetEnvironmentVariable: {}", get_error())
+            }
+        }
+        unsafe {
+            native::SDL_SetPointerProperty(props.id(), native::SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env as ^mut void)
+        }
+        let p = native::SDL_CreateProcessWithProperties(props.id())
+        if p == null {
+            return error("SDL_CreateProcessWithProperties: {}", get_error())
+        }
+        // The process's handle is the caller's to destroy.
+        return unsafe {
+            Process{ m: p }
+        }
+    }
+
+    /// Get the properties associated with a process.
+    ///
+    /// The library's `SDL_GetProcessProperties`: `unsigned int SDL_GetProcessProperties(SDL_Process *process)`.
+    /// `PROP_PROCESS_PID_NUMBER` is the system's number for it.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetProcessProperties(m))
+    }
+
+    /// Writes to its input what the pipe has room for: how many of `bytes` it took, 0 while the
+    /// process has not read what it was sent. An error once it reads no more, or if its input is
+    /// not a pipe.
+    #[main_thread]
+    pub fn write_input(&mut self, bytes: &[]u8) !-> usize {
+        let io = native::SDL_GetProcessInput(m)
+        if io == null {
+            return error("SDL_GetProcessInput: {}", get_error())
+        }
+        // SDL reads `len` bytes, before the call returns.
+        let n = native::SDL_WriteIO(io, unsafe {
+            bytes.ptr as ^void
+        }, bytes.len)
+        if n == 0 && bytes.len > 0 && native::SDL_GetIOStatus(io) != .SDL_IO_STATUS_NOT_READY {
+            return error("SDL_WriteIO: {}", get_error())
+        }
+        return n
+    }
+
+    /// Closes its input, by which most programs know they have read all there is.
+    #[main_thread]
+    pub fn close_input(&mut self) !-> void {
+        let io = native::SDL_GetProcessInput(m)
+        if io == null {
+            return error("SDL_GetProcessInput: {}", get_error())
+        }
+        // The process forgets the pipe as it closes, and the next call finds none.
+        let ok = unsafe {
+            native::SDL_CloseIO(io)
+        }
+        if !ok {
+            return error("SDL_CloseIO: {}", get_error())
+        }
+    }
+
+    /// Reads what it has written, without waiting: how many bytes are in `into`, 0 if there is
+    /// nothing yet, `none` once it has closed its output, as by ending. An error if its output
+    /// is not a pipe.
+    #[main_thread]
+    pub fn read_output(&mut self, into: &mut []u8) !-> usize? {
+        let io = native::SDL_GetProcessOutput(m)
+        if io == null {
+            return error("SDL_GetProcessOutput: {}", get_error())
+        }
+        return read_pipe(io, into)
+    }
+
+    /// As `read_output`, of its errors.
+    #[main_thread]
+    pub fn read_errors(&mut self, into: &mut []u8) !-> usize? {
+        // SDL has no function for this pipe, only the property, which it sets to the stream or
+        // leaves out.
+        let io = unsafe {
+            native::SDL_GetPointerProperty(native::SDL_GetProcessProperties(m), native::SDL_PROP_PROCESS_STDERR_POINTER, null) as ^mut native::SDL_IOStream
+        }
+        if io == null {
+            return error("sdl: the process's errors are not a pipe")
+        }
+        return read_pipe(io, into)
+    }
+
+    /// Read all the output from a process.
+    ///
+    /// The library's `SDL_ReadProcess`: `void *SDL_ReadProcess(SDL_Process *process, size_t *datasize, int *exitcode)`.
+    /// Waits until it ends: all it wrote from now on, and its exit code. A process that waits
+    /// for more input never ends: `close_input` first.
+    #[main_thread]
+    pub fn read_all(&mut self) !-> (List<u8>, i32) {
+        let mut size: usize = 0
+        let mut code: i32 = 0
+        let p = native::SDL_ReadProcess(m, &mut size, &mut code)
+        if p == null {
+            return error("SDL_ReadProcess: {}", get_error())
+        }
+        return (take_bytes(p, size), code)
+    }
+
+    /// Wait for a process to finish.
+    ///
+    /// The library's `SDL_WaitProcess`: `bool SDL_WaitProcess(SDL_Process *process, bool block, int *exitcode)`.
+    /// Waits until it ends: its exit code, or below 0 the signal that ended it. One that writes
+    /// more than a pipe holds waits for it to be read, and this would wait for ever.
+    #[main_thread]
+    pub fn wait(&mut self) !-> i32 {
+        let mut code: i32 = 0
+        if !native::SDL_WaitProcess(m, true, &mut code) {
+            return error("SDL_WaitProcess: {}", get_error())
+        }
+        return code
+    }
+
+    /// Its exit code if it has ended, and `none` while it runs: `wait` without waiting.
+    #[main_thread]
+    pub fn exit_code(&mut self) !-> i32? {
+        let mut code: i32 = 0
+        // SDL says `false` both for a process that runs and for an error, which it writes.
+        native::SDL_ClearError()
+        if native::SDL_WaitProcess(m, false, &mut code) {
+            return code
+        }
+        let problem = get_error()
+        if !problem.is_empty() {
+            return error("SDL_WaitProcess: {}", problem)
+        }
+        return none
+    }
+
+    /// Stop a process.
+    ///
+    /// The library's `SDL_KillProcess`: `bool SDL_KillProcess(SDL_Process *process, bool force)`.
+    /// Asks it to end, or with `force` ends it.
+    #[main_thread]
+    pub fn kill(&mut self, force: bool) !-> void {
+        if !native::SDL_KillProcess(m, force) {
+            return error("SDL_KillProcess: {}", get_error())
+        }
+    }
+}
+
+impl Drop for Process {
+    /// Destroy a previously created process object.
+    ///
+    /// The library's `SDL_DestroyProcess`: `void SDL_DestroyProcess(SDL_Process *process)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // SDL destroys none itself, so one is destroyed after `quit` as before it.
+        native::SDL_DestroyProcess(m)
+    }
+}
+
+fn io_to_c(io: ProcessIo) -> i64 {
+    return switch io {
+        case INHERITED { native::SDL_ProcessIO::SDL_PROCESS_STDIO_INHERITED as i64 }
+        case NULL { native::SDL_ProcessIO::SDL_PROCESS_STDIO_NULL as i64 }
+        case PIPE { native::SDL_ProcessIO::SDL_PROCESS_STDIO_APP as i64 }
+    }
+}
+
+#[main_thread]
+fn read_pipe(io: ^mut native::SDL_IOStream, into: &mut []u8) !-> usize? {
+    // SDL writes at most `len` bytes, before the call returns.
+    let n = native::SDL_ReadIO(io, unsafe {
+        into.ptr as ^mut void
+    }, into.len)
+    if n > 0 || into.len == 0 {
+        return n
+    }
+    let status = IoStatus::from_value(native::SDL_GetIOStatus(io) as i64) or .ERROR
+    if status == .NOT_READY {
+        return 0
+    }
+    if status == .EOF {
+        return none
+    }
+    return error("SDL_ReadIO: {}", get_error())
+}

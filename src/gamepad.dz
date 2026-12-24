@@ -1,0 +1,686 @@
+// Gamepads: a pad SDL knows the layout of, whose buttons and sticks have names whatever its
+// make. A device that is not one is a `Joystick`, of numbered axes and buttons.
+//
+// A pad is named by its id, as `joystick.dz` says; `get_joysticks` lists the same devices.
+//
+// Not bound: `SDL_GetGamepadFromID`, `SDL_GetGamepadFromPlayerIndex`,
+// `SDL_GetGamepadJoystick`: each lends a gamepad or joystick another handle owns. The joystick
+// of a pad is opened by the same id.
+// Not bound: `SDL_GetGamepadBindings`: what a mapping binds, for a program that edits
+// mappings, which `Gamepad::mapping` gives as text.
+// Not bound: `SDL_GetGamepadSteamHandle`, `SDL_SendGamepadEffect`,
+// `SDL_GetGamepadAppleSFSymbolsNameForButton`, `SDL_GetGamepadAppleSFSymbolsNameForAxis`:
+// Steam's, a device's own commands, and Apple's icons.
+
+// --- Mappings
+
+/// Add support for gamepads that SDL is unaware of or change the binding of an existing
+/// gamepad.
+///
+/// The library's `SDL_AddGamepadMapping`: `int SDL_AddGamepadMapping(const char *mapping)`.
+/// Whether it is new; `false` for one that takes an old one's place.
+#[main_thread]
+pub fn add_gamepad_mapping(mapping: &cstr) !-> bool {
+    let r = native::SDL_AddGamepadMapping(mapping)
+    if r < 0 {
+        return error("SDL_AddGamepadMapping: {}", get_error())
+    }
+    return r == 1
+}
+
+/// Load a set of gamepad mappings from an SDL_IOStream.
+///
+/// The library's `SDL_AddGamepadMappingsFromIO`: `int SDL_AddGamepadMappingsFromIO(SDL_IOStream *src, bool closeio)`.
+/// How many it added. The stream is read from where it is to its end, and stays the
+/// program's.
+#[main_thread]
+pub fn add_gamepad_mappings_from_io(from: &IoStream) !-> i32 {
+    let n = native::SDL_AddGamepadMappingsFromIO(from.live(), false)
+    if n < 0 {
+        return error("SDL_AddGamepadMappingsFromIO: {}", get_error())
+    }
+    return n
+}
+
+/// Load a set of gamepad mappings from a file.
+///
+/// The library's `SDL_AddGamepadMappingsFromFile`: `int SDL_AddGamepadMappingsFromFile(const char *file)`.
+/// How many it added, as from the community's `gamecontrollerdb.txt`.
+#[main_thread]
+pub fn add_gamepad_mappings_from_file(file: &cstr) !-> i32 {
+    let n = native::SDL_AddGamepadMappingsFromFile(file)
+    if n < 0 {
+        return error("SDL_AddGamepadMappingsFromFile: {}", get_error())
+    }
+    return n
+}
+
+/// Reinitialize the SDL mapping database to its initial state.
+///
+/// The library's `SDL_ReloadGamepadMappings`: `bool SDL_ReloadGamepadMappings(void)`.
+#[main_thread]
+pub fn reload_gamepad_mappings() !-> void {
+    if !native::SDL_ReloadGamepadMappings() {
+        return error("SDL_ReloadGamepadMappings: {}", get_error())
+    }
+}
+
+/// Get the current gamepad mappings.
+///
+/// The library's `SDL_GetGamepadMappings`: `char **SDL_GetGamepadMappings(int *count)`.
+#[main_thread]
+pub fn get_gamepad_mappings() -> List<String> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetGamepadMappings(&mut n)
+    return take_texts(p, n)
+}
+
+/// Get the gamepad mapping string for a given GUID.
+///
+/// The library's `SDL_GetGamepadMappingForGUID`: `char *SDL_GetGamepadMappingForGUID(SDL_GUID guid)`.
+#[main_thread]
+pub fn get_gamepad_mapping_for_guid(guid: Guid) -> String? {
+    return take_text(native::SDL_GetGamepadMappingForGUID(guid_to_c(&guid)))
+}
+
+/// Get the mapping of a gamepad.
+///
+/// The library's `SDL_GetGamepadMappingForID`: `char *SDL_GetGamepadMappingForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_mapping_for_id(id: u32) -> String? {
+    return take_text(native::SDL_GetGamepadMappingForID(id))
+}
+
+/// Set the current mapping of a joystick or gamepad.
+///
+/// The library's `SDL_SetGamepadMapping`: `bool SDL_SetGamepadMapping(unsigned int instance_id, const char *mapping)`.
+/// `none` goes back to SDL's own.
+#[main_thread]
+pub fn set_gamepad_mapping(id: u32, mapping: (&cstr)?) !-> void {
+    let mut ok = false
+    if let &text = mapping {
+        ok = native::SDL_SetGamepadMapping(id, text)
+    } else {
+        ok = native::SDL_SetGamepadMapping(id, null)
+    }
+    if !ok {
+        return error("SDL_SetGamepadMapping: {}", get_error())
+    }
+}
+
+// --- The pads there are
+
+/// Return whether a gamepad is currently connected.
+///
+/// The library's `SDL_HasGamepad`: `bool SDL_HasGamepad(void)`.
+#[main_thread]
+pub fn has_gamepad() -> bool {
+    return native::SDL_HasGamepad()
+}
+
+/// Get a list of currently connected gamepads.
+///
+/// The library's `SDL_GetGamepads`: `unsigned int *SDL_GetGamepads(int *count)`.
+/// The ids `Gamepad::open` takes.
+#[main_thread]
+pub fn get_gamepads() -> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetGamepads(&mut n)
+    return take_ids(p, n)
+}
+
+/// Check if the given joystick is supported by the gamepad interface.
+///
+/// The library's `SDL_IsGamepad`: `bool SDL_IsGamepad(unsigned int instance_id)`.
+/// Whether the joystick of that id has a layout SDL knows.
+#[main_thread]
+pub fn is_gamepad(id: u32) -> bool {
+    return native::SDL_IsGamepad(id)
+}
+
+/// Get the implementation dependent name of a gamepad.
+///
+/// The library's `SDL_GetGamepadNameForID`: `const char *SDL_GetGamepadNameForID(unsigned int instance_id)`.
+/// Copied. `none` for an id that is gone.
+#[main_thread]
+pub fn get_gamepad_name_for_id(id: u32) -> String? {
+    return text_or_none(native::SDL_GetGamepadNameForID(id))
+}
+
+/// Get the implementation dependent path of a gamepad.
+///
+/// The library's `SDL_GetGamepadPathForID`: `const char *SDL_GetGamepadPathForID(unsigned int instance_id)`.
+/// Copied.
+#[main_thread]
+pub fn get_gamepad_path_for_id(id: u32) -> String? {
+    return text_or_none(native::SDL_GetGamepadPathForID(id))
+}
+
+/// Get the player index of a gamepad.
+///
+/// The library's `SDL_GetGamepadPlayerIndexForID`: `int SDL_GetGamepadPlayerIndexForID(unsigned int instance_id)`.
+/// `none` where it has none.
+#[main_thread]
+pub fn get_gamepad_player_index_for_id(id: u32) -> i32? {
+    let i = native::SDL_GetGamepadPlayerIndexForID(id)
+    if i < 0 {
+        return none
+    }
+    return i
+}
+
+/// Get the implementation-dependent GUID of a gamepad.
+///
+/// The library's `SDL_GetGamepadGUIDForID`: `SDL_GUID SDL_GetGamepadGUIDForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_guid_for_id(id: u32) -> Guid {
+    return guid_from_c(native::SDL_GetGamepadGUIDForID(id))
+}
+
+/// Get the USB vendor ID of a gamepad, if available.
+///
+/// The library's `SDL_GetGamepadVendorForID`: `unsigned short SDL_GetGamepadVendorForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_vendor_for_id(id: u32) -> u16 {
+    return native::SDL_GetGamepadVendorForID(id)
+}
+
+/// Get the USB product ID of a gamepad, if available.
+///
+/// The library's `SDL_GetGamepadProductForID`: `unsigned short SDL_GetGamepadProductForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_product_for_id(id: u32) -> u16 {
+    return native::SDL_GetGamepadProductForID(id)
+}
+
+/// Get the product version of a gamepad, if available.
+///
+/// The library's `SDL_GetGamepadProductVersionForID`: `unsigned short SDL_GetGamepadProductVersionForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_product_version_for_id(id: u32) -> u16 {
+    return native::SDL_GetGamepadProductVersionForID(id)
+}
+
+/// Get the type of a gamepad.
+///
+/// The library's `SDL_GetGamepadTypeForID`: `SDL_GamepadType SDL_GetGamepadTypeForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_gamepad_type_for_id(id: u32) -> GamepadType {
+    return GamepadType::from_value(native::SDL_GetGamepadTypeForID(id) as i64) or .UNKNOWN
+}
+
+/// Get the type of a gamepad, ignoring any mapping override.
+///
+/// The library's `SDL_GetRealGamepadTypeForID`: `SDL_GamepadType SDL_GetRealGamepadTypeForID(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_real_gamepad_type_for_id(id: u32) -> GamepadType {
+    return GamepadType::from_value(native::SDL_GetRealGamepadTypeForID(id) as i64) or .UNKNOWN
+}
+
+/// Set the state of gamepad event processing.
+///
+/// The library's `SDL_SetGamepadEventsEnabled`: `void SDL_SetGamepadEventsEnabled(bool enabled)`.
+/// Whether gamepads send events, as they do from the start.
+#[main_thread]
+pub fn set_gamepad_events_enabled(enabled: bool) {
+    native::SDL_SetGamepadEventsEnabled(enabled)
+}
+
+/// Query the state of gamepad event processing.
+///
+/// The library's `SDL_GamepadEventsEnabled`: `bool SDL_GamepadEventsEnabled(void)`.
+#[main_thread]
+pub fn gamepad_events_enabled() -> bool {
+    return native::SDL_GamepadEventsEnabled()
+}
+
+/// Manually pump gamepad updates if not using the loop.
+///
+/// The library's `SDL_UpdateGamepads`: `void SDL_UpdateGamepads(void)`.
+/// `poll_event` does this itself.
+#[main_thread]
+pub fn update_gamepads() {
+    native::SDL_UpdateGamepads()
+}
+
+/// Get the label of a button on a gamepad.
+///
+/// The library's `SDL_GetGamepadButtonLabelForType`: `SDL_GamepadButtonLabel SDL_GetGamepadButtonLabelForType(SDL_GamepadType type, SDL_GamepadButton button)`.
+#[main_thread]
+pub fn get_gamepad_button_label_for_type(
+    pad: GamepadType,
+    button: GamepadButton
+) -> GamepadButtonLabel {
+    return GamepadButtonLabel::from_value(native::SDL_GetGamepadButtonLabelForType(gamepad_type_to_c(pad), gamepad_button_to_c(button)) as i64) or .UNKNOWN
+}
+
+/// Convert a string into SDL_GamepadType enum.
+///
+/// The library's `SDL_GetGamepadTypeFromString`: `SDL_GamepadType SDL_GetGamepadTypeFromString(const char *str)`.
+#[main_thread]
+pub fn get_gamepad_type_from_string(text: &cstr) -> GamepadType {
+    return GamepadType::from_value(native::SDL_GetGamepadTypeFromString(text) as i64) or .UNKNOWN
+}
+
+/// Convert a string into SDL_GamepadAxis enum.
+///
+/// The library's `SDL_GetGamepadAxisFromString`: `SDL_GamepadAxis SDL_GetGamepadAxisFromString(const char *str)`.
+#[main_thread]
+pub fn get_gamepad_axis_from_string(text: &cstr) -> GamepadAxis {
+    return GamepadAxis::from_value(native::SDL_GetGamepadAxisFromString(text) as i64) or .INVALID
+}
+
+/// Convert a string into an SDL_GamepadButton enum.
+///
+/// The library's `SDL_GetGamepadButtonFromString`: `SDL_GamepadButton SDL_GetGamepadButtonFromString(const char *str)`.
+#[main_thread]
+pub fn get_gamepad_button_from_string(text: &cstr) -> GamepadButton {
+    return GamepadButton::from_value(native::SDL_GetGamepadButtonFromString(text) as i64) or .INVALID
+}
+
+/// Convert from an SDL_GamepadType enum to a string.
+///
+/// The library's `SDL_GetGamepadStringForType`: `const char *SDL_GetGamepadStringForType(SDL_GamepadType type)`.
+/// The name a mapping uses, `none` for one with none.
+#[main_thread]
+pub fn get_gamepad_string_for_type(pad: GamepadType) -> String? {
+    return text_or_none(native::SDL_GetGamepadStringForType(gamepad_type_to_c(pad)))
+}
+
+/// Convert from an SDL_GamepadAxis enum to a string.
+///
+/// The library's `SDL_GetGamepadStringForAxis`: `const char *SDL_GetGamepadStringForAxis(SDL_GamepadAxis axis)`.
+/// The name a mapping uses, `none` for one with none.
+#[main_thread]
+pub fn get_gamepad_string_for_axis(axis: GamepadAxis) -> String? {
+    return text_or_none(native::SDL_GetGamepadStringForAxis(gamepad_axis_to_c(axis)))
+}
+
+/// Convert from an SDL_GamepadButton enum to a string.
+///
+/// The library's `SDL_GetGamepadStringForButton`: `const char *SDL_GetGamepadStringForButton(SDL_GamepadButton button)`.
+/// The name a mapping uses, `none` for one with none.
+#[main_thread]
+pub fn get_gamepad_string_for_button(button: GamepadButton) -> String? {
+    return text_or_none(native::SDL_GetGamepadStringForButton(gamepad_button_to_c(button)))
+}
+
+/// A finger on a gamepad's touchpad.
+pub struct TouchpadFinger {
+    pub down: bool
+    /// 0 to 1, left to right.
+    pub x: f32
+    /// 0 to 1, top to bottom.
+    pub y:        f32
+    pub pressure: f32
+}
+
+/// A gamepad, open, closed when it goes out of scope.
+pub struct Gamepad {
+    pub(module) m:      own ^mut native::SDL_Gamepad
+    pub(module) m_made: u64
+
+    /// Open a gamepad for use.
+    ///
+    /// The library's `SDL_OpenGamepad`: `SDL_Gamepad *SDL_OpenGamepad(unsigned int instance_id)`.
+    /// `id` is one of `get_gamepads`, or an event's. Opened twice it is one device: it closes
+    /// when the last handle is dropped. Needs `.GAMEPAD` of `init`.
+    #[main_thread]
+    pub fn open(id: u32) !-> Gamepad {
+        let p = native::SDL_OpenGamepad(id)
+        if p == null {
+            return error("SDL_OpenGamepad: {}", get_error())
+        }
+        // What the caller opened is the caller's to close.
+        return unsafe {
+            Gamepad{ m: p, m_made: era(.GAMEPAD) }
+        }
+    }
+
+    /// SDL's own, which it still has: every call to SDL about one goes through here.
+    #[main_thread]
+    fn live(&self) -> ^mut native::SDL_Gamepad in self {
+        must_live(.GAMEPAD, m_made, "gamepad")
+        // This handle's until it is dropped.
+        return unsafe {
+            m as ^mut native::SDL_Gamepad
+        }
+    }
+
+    /// Get the instance ID of an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadID`: `unsigned int SDL_GetGamepadID(SDL_Gamepad *gamepad)`.
+    /// What events name it by.
+    #[main_thread]
+    pub fn id(&self) -> u32 {
+        return native::SDL_GetGamepadID(self.live())
+    }
+
+    /// Get the properties associated with an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadProperties`: `unsigned int SDL_GetGamepadProperties(SDL_Gamepad *gamepad)`.
+    /// Such as `PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN`: what it can do.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetGamepadProperties(self.live()))
+    }
+
+    /// Get the implementation-dependent name for an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadName`: `const char *SDL_GetGamepadName(SDL_Gamepad *gamepad)`.
+    /// Copied.
+    #[main_thread]
+    pub fn name(&self) -> String? {
+        return text_or_none(native::SDL_GetGamepadName(self.live()))
+    }
+
+    /// Get the implementation-dependent path for an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadPath`: `const char *SDL_GetGamepadPath(SDL_Gamepad *gamepad)`.
+    /// Copied.
+    #[main_thread]
+    pub fn path(&self) -> String? {
+        return text_or_none(native::SDL_GetGamepadPath(self.live()))
+    }
+
+    /// Get the player index of an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadPlayerIndex`: `int SDL_GetGamepadPlayerIndex(SDL_Gamepad *gamepad)`.
+    /// `none` where it has none.
+    #[main_thread]
+    pub fn player_index(&self) -> i32? {
+        let i = native::SDL_GetGamepadPlayerIndex(self.live())
+        if i < 0 {
+            return none
+        }
+        return i
+    }
+
+    /// Set the player index of an opened gamepad.
+    ///
+    /// The library's `SDL_SetGamepadPlayerIndex`: `bool SDL_SetGamepadPlayerIndex(SDL_Gamepad *gamepad, int player_index)`.
+    /// `none` takes its number away. A pad with lights shows it.
+    #[main_thread]
+    pub fn set_player_index(&self, player: i32?) !-> void {
+        if !native::SDL_SetGamepadPlayerIndex(self.live(), player or -1) {
+            return error("SDL_SetGamepadPlayerIndex: {}", get_error())
+        }
+    }
+
+    /// Get the USB vendor ID of an opened gamepad, if available.
+    ///
+    /// The library's `SDL_GetGamepadVendor`: `unsigned short SDL_GetGamepadVendor(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn vendor(&self) -> u16 {
+        return native::SDL_GetGamepadVendor(self.live())
+    }
+
+    /// Get the USB product ID of an opened gamepad, if available.
+    ///
+    /// The library's `SDL_GetGamepadProduct`: `unsigned short SDL_GetGamepadProduct(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn product(&self) -> u16 {
+        return native::SDL_GetGamepadProduct(self.live())
+    }
+
+    /// Get the product version of an opened gamepad, if available.
+    ///
+    /// The library's `SDL_GetGamepadProductVersion`: `unsigned short SDL_GetGamepadProductVersion(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn product_version(&self) -> u16 {
+        return native::SDL_GetGamepadProductVersion(self.live())
+    }
+
+    /// Get the firmware version of an opened gamepad, if available.
+    ///
+    /// The library's `SDL_GetGamepadFirmwareVersion`: `unsigned short SDL_GetGamepadFirmwareVersion(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn firmware_version(&self) -> u16 {
+        return native::SDL_GetGamepadFirmwareVersion(self.live())
+    }
+
+    /// Get the serial number of an opened gamepad, if available.
+    ///
+    /// The library's `SDL_GetGamepadSerial`: `const char *SDL_GetGamepadSerial(SDL_Gamepad *gamepad)`.
+    /// Copied.
+    #[main_thread]
+    pub fn serial(&self) -> String? {
+        return text_or_none(native::SDL_GetGamepadSerial(self.live()))
+    }
+
+    /// Check if a gamepad has been opened and is currently connected.
+    ///
+    /// The library's `SDL_GamepadConnected`: `bool SDL_GamepadConnected(SDL_Gamepad *gamepad)`.
+    /// Once unplugged it stays so: the same device plugged in again is a new id.
+    #[main_thread]
+    pub fn connected(&self) -> bool {
+        return native::SDL_GamepadConnected(self.live())
+    }
+
+    /// Get the connection state of a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadConnectionState`: `SDL_JoystickConnectionState SDL_GetGamepadConnectionState(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn connection_state(&self) -> ConnectionState {
+        return ConnectionState::from_value(native::SDL_GetGamepadConnectionState(self.live()) as i64) or .UNKNOWN
+    }
+
+    /// Get the battery state of a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadPowerInfo`: `SDL_PowerState SDL_GetGamepadPowerInfo(SDL_Gamepad *gamepad, int *percent)`.
+    /// Its battery, and what percent of it is left if it says.
+    #[main_thread]
+    pub fn power_info(&self) -> (PowerState, i32?) {
+        let mut percent: i32 = -1
+        let state = native::SDL_GetGamepadPowerInfo(self.live(), &mut percent)
+        let left: i32? = if percent >= 0 {
+            percent
+        } else {
+            none
+        }
+        return (PowerState::from_value(state as i64) or .UNKNOWN, left)
+    }
+
+    /// Start a rumble effect on a gamepad.
+    ///
+    /// The library's `SDL_RumbleGamepad`: `bool SDL_RumbleGamepad(SDL_Gamepad *gamepad, unsigned short low_frequency_rumble, unsigned short high_frequency_rumble, unsigned int duration_ms)`.
+    /// The slow heavy motor and the quick light one, 0 to 65535, for so long; 0 and 0 stop it.
+    /// SDL's error if it cannot.
+    #[main_thread]
+    pub fn rumble(&self, low: u16, high: u16, ms: u32) !-> void {
+        if !native::SDL_RumbleGamepad(self.live(), low, high, ms) {
+            return error("SDL_RumbleGamepad: {}", get_error())
+        }
+    }
+
+    /// Start a rumble effect in the gamepad's triggers.
+    ///
+    /// The library's `SDL_RumbleGamepadTriggers`: `bool SDL_RumbleGamepadTriggers(SDL_Gamepad *gamepad, unsigned short left_rumble, unsigned short right_rumble, unsigned int duration_ms)`.
+    /// SDL's error if its triggers have no motors.
+    #[main_thread]
+    pub fn rumble_triggers(&self, left: u16, right: u16, ms: u32) !-> void {
+        if !native::SDL_RumbleGamepadTriggers(self.live(), left, right, ms) {
+            return error("SDL_RumbleGamepadTriggers: {}", get_error())
+        }
+    }
+
+    /// Update a gamepad's LED color.
+    ///
+    /// The library's `SDL_SetGamepadLED`: `bool SDL_SetGamepadLED(SDL_Gamepad *gamepad, unsigned char red, unsigned char green, unsigned char blue)`.
+    /// SDL's error if it has no light.
+    #[main_thread]
+    pub fn set_led(&self, red: u8, green: u8, blue: u8) !-> void {
+        if !native::SDL_SetGamepadLED(self.live(), red, green, blue) {
+            return error("SDL_SetGamepadLED: {}", get_error())
+        }
+    }
+
+    /// Get the type of an opened gamepad.
+    ///
+    /// The library's `SDL_GetGamepadType`: `SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad *gamepad)`.
+    /// As the user's settings have it look to the program.
+    #[main_thread]
+    pub fn kind(&self) -> GamepadType {
+        return GamepadType::from_value(native::SDL_GetGamepadType(self.live()) as i64) or .UNKNOWN
+    }
+
+    /// Get the type of an opened gamepad, ignoring any mapping override.
+    ///
+    /// The library's `SDL_GetRealGamepadType`: `SDL_GamepadType SDL_GetRealGamepadType(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn real_kind(&self) -> GamepadType {
+        return GamepadType::from_value(native::SDL_GetRealGamepadType(self.live()) as i64) or .UNKNOWN
+    }
+
+    /// Get the current mapping of a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadMapping`: `char *SDL_GetGamepadMapping(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn mapping(&self) -> String? {
+        return take_text(native::SDL_GetGamepadMapping(self.live()))
+    }
+
+    /// Query whether a gamepad has a given axis.
+    ///
+    /// The library's `SDL_GamepadHasAxis`: `bool SDL_GamepadHasAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis)`.
+    #[main_thread]
+    pub fn has_axis(&self, axis: GamepadAxis) -> bool {
+        return native::SDL_GamepadHasAxis(self.live(), gamepad_axis_to_c(axis))
+    }
+
+    /// Get the current state of an axis control on a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadAxis`: `short SDL_GetGamepadAxis(SDL_Gamepad *gamepad, SDL_GamepadAxis axis)`.
+    /// -32768 to 32767, up and left below 0; a trigger 0 to 32767. A stick at rest is near 0, not
+    /// at it: a program leaves out about the first 8000.
+    #[main_thread]
+    pub fn axis(&self, axis: GamepadAxis) -> i16 {
+        return native::SDL_GetGamepadAxis(self.live(), gamepad_axis_to_c(axis))
+    }
+
+    /// Query whether a gamepad has a given button.
+    ///
+    /// The library's `SDL_GamepadHasButton`: `bool SDL_GamepadHasButton(SDL_Gamepad *gamepad, SDL_GamepadButton button)`.
+    #[main_thread]
+    pub fn has_button(&self, button: GamepadButton) -> bool {
+        return native::SDL_GamepadHasButton(self.live(), gamepad_button_to_c(button))
+    }
+
+    /// Get the current state of a button on a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadButton`: `bool SDL_GetGamepadButton(SDL_Gamepad *gamepad, SDL_GamepadButton button)`.
+    /// Whether it is held now.
+    #[main_thread]
+    pub fn button(&self, button: GamepadButton) -> bool {
+        return native::SDL_GetGamepadButton(self.live(), gamepad_button_to_c(button))
+    }
+
+    /// Get the label of a button on a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadButtonLabel`: `SDL_GamepadButtonLabel SDL_GetGamepadButtonLabel(SDL_Gamepad *gamepad, SDL_GamepadButton button)`.
+    /// What to show the player: `.SOUTH` is `.A` on an Xbox pad and `.CROSS` on a PlayStation
+    /// one.
+    #[main_thread]
+    pub fn button_label(&self, button: GamepadButton) -> GamepadButtonLabel {
+        return GamepadButtonLabel::from_value(native::SDL_GetGamepadButtonLabel(self.live(), gamepad_button_to_c(button)) as i64) or .UNKNOWN
+    }
+
+    /// Get the number of touchpads on a gamepad.
+    ///
+    /// The library's `SDL_GetNumGamepadTouchpads`: `int SDL_GetNumGamepadTouchpads(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    pub fn num_touchpads(&self) -> i32 {
+        let n = native::SDL_GetNumGamepadTouchpads(self.live())
+        if n < 0 {
+            return 0
+        }
+        return n
+    }
+
+    /// Get the number of supported simultaneous fingers on a touchpad on a game gamepad.
+    ///
+    /// The library's `SDL_GetNumGamepadTouchpadFingers`: `int SDL_GetNumGamepadTouchpadFingers(SDL_Gamepad *gamepad, int touchpad)`.
+    #[main_thread]
+    pub fn num_touchpad_fingers(&self, touchpad: i32) -> i32 {
+        let n = native::SDL_GetNumGamepadTouchpadFingers(self.live(), touchpad)
+        if n < 0 {
+            return 0
+        }
+        return n
+    }
+
+    /// Get the current state of a finger on a touchpad on a gamepad.
+    ///
+    /// The library's `SDL_GetGamepadTouchpadFinger`: `bool SDL_GetGamepadTouchpadFinger(SDL_Gamepad *gamepad, int touchpad, int finger, bool *down, float *x, float *y, float *pressure)`.
+    /// `none` for a touchpad or finger it has not.
+    #[main_thread]
+    pub fn touchpad_finger(&self, touchpad: i32, finger: i32) -> TouchpadFinger? {
+        let mut f = TouchpadFinger{ down: false, x: 0, y: 0, pressure: 0 }
+        if !native::SDL_GetGamepadTouchpadFinger(self.live(), touchpad, finger, &mut f.down, &mut f.x, &mut f.y, &mut f.pressure) {
+            return none
+        }
+        return f
+    }
+
+    /// Return whether a gamepad has a particular sensor.
+    ///
+    /// The library's `SDL_GamepadHasSensor`: `bool SDL_GamepadHasSensor(SDL_Gamepad *gamepad, SDL_SensorType type)`.
+    #[main_thread]
+    pub fn has_sensor(&self, sensor: SensorType) -> bool {
+        return native::SDL_GamepadHasSensor(self.live(), sensor_type_to_c(sensor))
+    }
+
+    /// Set whether data reporting for a gamepad sensor is enabled.
+    ///
+    /// The library's `SDL_SetGamepadSensorEnabled`: `bool SDL_SetGamepadSensorEnabled(SDL_Gamepad *gamepad, SDL_SensorType type, bool enabled)`.
+    /// Off from the start, to save the pad's battery.
+    #[main_thread]
+    pub fn set_sensor_enabled(&self, sensor: SensorType, enabled: bool) !-> void {
+        if !native::SDL_SetGamepadSensorEnabled(self.live(), sensor_type_to_c(sensor), enabled) {
+            return error("SDL_SetGamepadSensorEnabled: {}", get_error())
+        }
+    }
+
+    /// Query whether sensor data reporting is enabled for a gamepad.
+    ///
+    /// The library's `SDL_GamepadSensorEnabled`: `bool SDL_GamepadSensorEnabled(SDL_Gamepad *gamepad, SDL_SensorType type)`.
+    #[main_thread]
+    pub fn sensor_enabled(&self, sensor: SensorType) -> bool {
+        return native::SDL_GamepadSensorEnabled(self.live(), sensor_type_to_c(sensor))
+    }
+
+    /// Get the data rate (number of events per second) of a gamepad sensor.
+    ///
+    /// The library's `SDL_GetGamepadSensorDataRate`: `float SDL_GetGamepadSensorDataRate(SDL_Gamepad *gamepad, SDL_SensorType type)`.
+    /// Times a second, 0 if it is not known.
+    #[main_thread]
+    pub fn sensor_data_rate(&self, sensor: SensorType) -> f32 {
+        return native::SDL_GetGamepadSensorDataRate(self.live(), sensor_type_to_c(sensor))
+    }
+
+    /// Get the current state of a gamepad sensor.
+    ///
+    /// The library's `SDL_GetGamepadSensorData`: `bool SDL_GetGamepadSensorData(SDL_Gamepad *gamepad, SDL_SensorType type, float *data, int num_values)`.
+    /// An accelerometer's metres a second squared, gravity counted in, or a gyroscope's radians
+    /// a second, about x, y and z.
+    #[main_thread]
+    pub fn sensor_data(&self, sensor: SensorType) !-> Vec3 {
+        let mut v: [3]f32 = [0, 0, 0]
+        if !native::SDL_GetGamepadSensorData(self.live(), sensor_type_to_c(sensor), &mut v[0], 3) {
+            return error("SDL_GetGamepadSensorData: {}", get_error())
+        }
+        return Vec3{ x: v[0], y: v[1], z: v[2] }
+    }
+}
+
+impl Drop for Gamepad {
+    /// Close a gamepad previously opened with SDL_OpenGamepad().
+    ///
+    /// The library's `SDL_CloseGamepad`: `void SDL_CloseGamepad(SDL_Gamepad *gamepad)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.GAMEPAD, m_made) {
+            native::SDL_CloseGamepad(m)
+        }
+    }
+}
