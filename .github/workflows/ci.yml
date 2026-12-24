@@ -27,6 +27,12 @@ jobs:
             cc: gcc
             cxx: g++
             cflags: -Werror
+          # SDL with Wayland's driver alone.
+          - name: wayland
+            os: ubuntu-latest
+            cc: gcc
+            cxx: g++
+            cflags: -Werror
           - name: macos
             os: macos-latest
             cc: clang
@@ -63,19 +69,23 @@ jobs:
           workspaces: dazzle
 
       # `dz` reads SDL.h through libclang, which it loads at run time. SDL's CMake builds the
-      # video drivers whose headers it finds, X11 here, and its ALSA driver with the headers
-      # the recipe fetches: no package of ALSA's is installed, so that this is tested. The
-      # tests use SDL's `dummy` drivers, so no display or sound card is needed.
+      # video drivers whose headers it finds, X11's or Wayland's here, and its ALSA driver with
+      # the headers the recipe fetches: no package of ALSA's is installed, so that this is
+      # tested. The tests use SDL's `dummy` drivers, so no display or sound card is needed.
       - name: Install libclang and SDL's build dependencies (linux)
-        if: matrix.name == 'linux'
+        if: runner.os == 'Linux'
         run: |
+          video="libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libgl1-mesa-dev libegl1-mesa-dev"
+          if [ "${{ matrix.name }}" = wayland ]; then
+            video="pkg-config libwayland-dev libwayland-bin libxkbcommon-dev libegl-dev"
+            # `libegl-dev` brings Xlib's headers; X11's driver needs this one's too.
+            sudo apt-get remove -y libxext-dev || true
+          fi
           libclang=libclang-dev
           if ls /usr/lib/llvm-*/lib/libclang.so.1 >/dev/null 2>&1; then libclang=; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            $libclang \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxinerama-dev \
-            libgl1-mesa-dev libegl1-mesa-dev
+            $libclang $video
           lib=$(ls /usr/lib/llvm-*/lib/libclang.so /usr/lib/llvm-*/lib/libclang.so.1 \
             2>/dev/null | sort -V | tail -n1)
           if [ -z "$lib" ]; then
