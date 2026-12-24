@@ -1,0 +1,18 @@
+// error[DZ0413]
+#[main_thread]
+fn end(_x: sdl::Surface) {}
+
+#[main_thread]
+fn run() !-> void {
+    let mut s = sdl::Surface::create(8, 8, .ABGR8888) or return
+
+    let p = s.pixels()
+    end(s)
+    println!("{}", p[0])
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

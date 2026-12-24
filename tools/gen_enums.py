@@ -134,6 +134,38 @@ ENUMS = [
       "rename": {"24HR": "HR_24", "12HR": "HR_12"}}),
     ("Sandbox", "i32", False, ("enum", "SDL_Sandbox"), "SDL_SANDBOX_",
      "The sandbox a program runs in.", {}),
+    ("Colorspace", "u32", False, ("enum", "SDL_Colorspace"), "SDL_COLORSPACE_",
+     "What a pixel's numbers mean as light: which red, green and blue, and on which curve.", {}),
+    ("ScaleMode", "i32", False, ("enum", "SDL_ScaleMode"), "SDL_SCALEMODE_",
+     "How pixels are read when a picture is drawn larger or smaller.", {}),
+    ("FlipMode", "i32", False, ("enum", "SDL_FlipMode"), "SDL_FLIP_",
+     "Which way a picture is mirrored.", {}),
+    ("BlendOperation", "i32", False, ("enum", "SDL_BlendOperation"), "SDL_BLENDOPERATION_",
+     "How `compose_custom_blend_mode` joins what is drawn with what is there.", {}),
+    ("BlendFactor", "i32", False, ("enum", "SDL_BlendFactor"), "SDL_BLENDFACTOR_",
+     "What `compose_custom_blend_mode` multiplies a colour by first.", {}),
+    ("TextureAccess", "i32", False, ("enum", "SDL_TextureAccess"), "SDL_TEXTUREACCESS_",
+     "What a texture is for.", {}),
+    ("TextureAddressMode", "i32", False, ("enum", "SDL_TextureAddressMode"),
+     "SDL_TEXTURE_ADDRESS_", "What `Renderer::geometry` draws past a texture's edge.", {}),
+    ("LogicalPresentation", "i32", False, ("enum", "SDL_RendererLogicalPresentation"),
+     "SDL_LOGICAL_PRESENTATION_",
+     "How a renderer fits a program's own size to its window's.", {}),
+    ("CameraPosition", "i32", False, ("enum", "SDL_CameraPosition"), "SDL_CAMERA_POSITION_",
+     "Which way a camera on a phone faces.", {}),
+    ("CameraPermission", "i32", False, ("enum", "SDL_CameraPermissionState"),
+     "SDL_CAMERA_PERMISSION_STATE_", "Whether the user lets the program see a camera.", {}),
+    ("PenInputFlags", "u32", True, ("define", "SDL_PEN_INPUT_"), "SDL_PEN_INPUT_",
+     "What a pen is doing, in its events.", {}),
+    ("PenAxis", "i32", False, ("enum", "SDL_PenAxis"), "SDL_PEN_AXIS_",
+     "What a pen measures.", {"skip": ["SDL_PEN_AXIS_COUNT"]}),
+    ("PenDeviceType", "i32", False, ("enum", "SDL_PenDeviceType"), "SDL_PEN_DEVICE_TYPE_",
+     "Whether a pen touches the display.", {}),
+    ("TouchDeviceType", "i32", False, ("enum", "SDL_TouchDeviceType"), "SDL_TOUCH_DEVICE_",
+     "What kind of surface fingers touch.", {}),
+    ("FileDialogType", "i32", False, ("enum", "SDL_FileDialogType"), "SDL_FILEDIALOG_",
+     "What a file dialog asks for.",
+     {"rename": {"OPENFILE": "OPEN_FILE", "SAVEFILE": "SAVE_FILE", "OPENFOLDER": "OPEN_FOLDER"}}),
 ]
 
 
@@ -141,13 +173,15 @@ ENUMS = [
 TO_C = {"SDL_GLAttr", "SDL_FlashOperation", "SDL_ProgressState", "SDL_Scancode",
         "SDL_GamepadButton", "SDL_GamepadAxis", "SDL_SensorType", "SDL_SystemCursor",
         "SDL_GamepadType", "SDL_AudioFormat", "SDL_JoystickType", "SDL_IOWhence", "SDL_Folder",
-        "SDL_PixelFormat"}
+        "SDL_PixelFormat", "SDL_Colorspace", "SDL_ScaleMode", "SDL_FlipMode", "SDL_BlendOperation",
+        "SDL_BlendFactor", "SDL_TextureAccess", "SDL_TextureAddressMode",
+        "SDL_RendererLogicalPresentation", "SDL_FileDialogType"}
 
 
 # The headers whose properties a program may name; those of what is not bound are left out.
 PROP_HEADERS = ["SDL_init.h", "SDL_video.h", "SDL_iostream.h", "SDL_process.h", "SDL_joystick.h",
                 "SDL_gamepad.h", "SDL_keyboard.h", "SDL_filesystem.h", "SDL_storage.h",
-                "SDL_audio.h", "SDL_hints.h"]
+                "SDL_audio.h", "SDL_surface.h", "SDL_render.h", "SDL_hints.h"]
 
 
 def names(inc, root):
@@ -160,6 +194,9 @@ def names(inc, root):
         for doc, name, value in re.findall(
                 r'(?:/\*\*((?:(?!\*/).)*)\*/\s*)?#define (SDL_(?:HINT|PROP)_\w+)\s+"([^"]*)"', t, re.S):
             if name.endswith("_POINTER"):
+                continue
+            # `RendererOptions` and `TextureOptions`; some hold a driver's own handles.
+            if h == "SDL_render.h" and "_CREATE_" in name:
                 continue
             brief = " ".join(re.sub(r"^\s*\* ?", "", l) for l in doc.strip().splitlines())
             brief = re.sub(r"\s+", " ", brief.split("  ")[0]).strip()
@@ -241,7 +278,7 @@ def main():
         if f.endswith(".h") and f != "SDL_oldnames.h":
             text += open(os.path.join(inc, f), encoding="utf-8", errors="replace").read()
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    enums = ['// SDL\'s enums, as SDL 2.32\'s headers declare them, written from them by',
+    enums = ['// SDL\'s enums, as SDL 3.4\'s headers declare them, written from them by',
              '// `tools/gen_enums.py`: each is the binding\'s own, so it has `name`, `from_value`',
              '// and `variants`, and a parameter that takes one takes `.SPACE` (Dazzle\'s D-0175).',
              '// `enums_test.dz` holds every value to SDL\'s.', '']
@@ -287,7 +324,10 @@ def main():
         # so each variant is matched to its C name.
         if where[0] == "enum" and where[1] in TO_C:
             enums.append(f"/// SDL's `{where[1]}` for a `{name}`.")
-            enums.append(f"pub(module) fn {snake}_to_c(v: {name}) -> native::{where[1]} {{")
+            sig = f"pub(module) fn {snake}_to_c(v: {name}) -> native::{where[1]} {{"
+            # `dz fmt` breaks a longer one.
+            enums += [sig] if len(sig) <= 100 else sig.replace("(v: ", "(\n    v: ").replace(
+                ") ->", "\n) ->").split("\n")
             enums.append("    switch v {")
             for (c, d), _ in kept:
                 # As `dz fmt` lays it out.
@@ -327,6 +367,30 @@ def main():
               "impl Hash for Keycode {",
               "    fn hash(&self) -> u64 {",
               "        return value.hash()",
+              "    }",
+              "}", ""]
+    tests += ["}", ""]
+    # `compose_custom_blend_mode` makes modes SDL has no name for.
+    ms = members(text, ("define", "SDL_BLENDMODE_"))
+    vals = values(inc, [m[0] for m in ms])
+    enums += [
+        "/// How what is drawn meets what is there: SDL's names, or a mode of",
+        "/// `compose_custom_blend_mode`.",
+        "pub struct BlendMode {",
+        "    pub value: u32",
+        "",
+    ]
+    tests += ["#[test]", "fn blend_mode_is_sdl_s() {"]
+    for (c, d), v in zip(ms, vals):
+        name = variant(c, "SDL_BLENDMODE_", {})
+        for line in textwrap.wrap(d, 88):
+            enums.append(f"    /// {line}")
+        enums.append(f"    pub const {name}: BlendMode = BlendMode{{ value: {v} }}")
+        tests.append(f"    assert(BlendMode::{name}.value as i64 == native::{c} as i64)")
+    enums += ["}", "",
+              "impl Eq for BlendMode {",
+              "    fn eq(&self, rhs: &BlendMode) -> bool {",
+              "        return value == rhs.value",
               "    }",
               "}", ""]
     tests += ["}", ""]

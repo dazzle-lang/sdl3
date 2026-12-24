@@ -1,0 +1,16 @@
+// error[DZ0401]
+// The renderer draws into it, and lends it with `surface`.
+#[main_thread]
+fn run() !-> void {
+    let mut s = sdl::Surface::create(8, 8, .ABGR8888) or return
+
+    let r = sdl::Renderer::software(s) or return
+    r.clear()
+    s.clear(sdl::FColor{ r: 1.0, g: 0.0, b: 0.0 }) or return
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

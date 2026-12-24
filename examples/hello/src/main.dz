@@ -1,6 +1,7 @@
-// A window whose title says where the mouse is, a tone while Space or a pad's south button is
-// held, and what is plugged in and dropped on it: SDL's window, events, gamepads and sound.
-// Escape, or closing the window, quits; `--frames 60` quits by itself.
+// A window where a picture follows the mouse, a tone while Space, the mouse or a pad's south
+// button is held, with its wave drawn, and what is plugged in and dropped on it: SDL's window,
+// renderer, events, gamepads and sound. Escape, or closing the window, quits; `--frames 60`
+// quits by itself.
 
 /// The tone, which SDL's audio thread makes as it is played.
 struct Tone {
@@ -22,12 +23,19 @@ fn fill(t: &mut Tone, out: &mut []f32) {
 
 #[main_thread]
 fn run() !-> void {
-    sdl::set_app_metadata("Dazzle + SDL 3", "0.1.0", "org.dazzle-lang.sdl3.hello") or return
+    sdl::set_app_metadata("Dazzle + SDL 3", "0.2.0", "org.dazzle-lang.sdl3.hello") or return
     sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
     let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
+    let view = sdl::Renderer::create(&window) or return
+    // Whether `present` waits for the screen.
+    let mut waits = true
+    view.set_vsync(1) or {
+        waits = false
+    }
+    let ball = make_ball(&view) or return
     let mut tone = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, RATE, Tone{ phase: 0, loud: 0, wanted: 0 }, fill) or return
     tone.stream().resume() or return
-    println!("video {}, audio {}", sdl::get_current_video_driver() or String(), sdl::get_current_audio_driver() or String())
+    println!("video {}, renderer {}, audio {}", sdl::get_current_video_driver() or String(), view.name(), sdl::get_current_audio_driver() or String())
 
     // Every pad plugged in, open for as long as it is.
     let mut pads = List<sdl::Gamepad>()
@@ -45,9 +53,6 @@ fn run() !-> void {
                         running = false
                     }
                 }
-                case MouseMotionEvent(m) {
-                    window.set_title(format!("Dazzle + SDL 3: {}, {}", m.x, m.y))
-                }
                 case GamepadDeviceEvent(g) {
                     if g.kind == .ADDED {
                         let pad = sdl::Gamepad::open(g.which) or continue
@@ -63,7 +68,8 @@ fn run() !-> void {
                 default {}
             }
         }
-        let mut playing = sdl::is_key_down(.SPACE)
+        let mouse = sdl::get_mouse_state()
+        let mut playing = sdl::is_key_down(.SPACE) || mouse.buttons.has(.LEFT)
         for &pad in pads {
             playing = playing || pad.button(.SOUTH)
         }
@@ -73,11 +79,68 @@ fn run() !-> void {
             0
         }
         tone.with(fn(t) { t.wanted = wanted })
-        sdl::delay_ns(16000000)
+        draw(&view, &ball, Vec2{ x: mouse.x, y: mouse.y }, playing)
+        view.present() or return
+        if !waits {
+            sdl::delay_ns(16000000)
+        }
         if left > 0 {
             left -= 1
         }
     }
+}
+
+/// A ball lit from its upper left, written pixel by pixel into the memory SDL lends for it.
+#[main_thread]
+fn make_ball(view: &sdl::Renderer) !-> sdl::Texture {
+    const SIDE: i32 = 64
+    let mut t = view.create_texture(sdl::PIXELFORMAT_RGBA32, .STREAMING, SIDE, SIDE) or return
+    {
+        let mut lock = t.lock(none) or return
+        let pitch = lock.pitch as usize
+        let out = lock.pixels()
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let dx = (x as f32 + 0.5) / 32.0 - 1.0
+                let dy = (y as f32 + 0.5) / 32.0 - 1.0
+                let up = (1.0 - dx * dx - dy * dy).max(0.0).sqrt()
+                let light = (0.25 + 0.75 * (up * 0.7 - dx * 0.5 - dy * 0.5).max(0.0)).min(1.0)
+                let i = y as usize * pitch + x as usize * 4
+                out[i] = (light * 255.0) as u8
+                out[i + 1] = (light * 170.0) as u8
+                out[i + 2] = (light * 60.0) as u8
+                out[i + 3] = ((up * 6.0).min(1.0) * 255.0) as u8
+            }
+        }
+    }
+    t.set_blend_mode(.BLEND) or return
+    return t
+}
+
+/// A frame: the tone's wave behind, and the ball where the mouse is.
+#[main_thread]
+fn draw(view: &sdl::Renderer, ball: &sdl::Texture, at: Vec2, playing: bool) {
+    view.set_draw_color(sdl::Color{ r: 24, g: 28, b: 44 })
+    view.clear()
+    let area = view.viewport()
+    let seconds = sdl::get_ticks_ns() as f64 / 1000000000.0
+    let high: f32 = if playing {
+        60.0
+    } else {
+        6.0
+    }
+    let mut wave = List<Vec2>()
+    let mut x = 0
+    while x <= area.w {
+        let turn = x as f32 * 0.05 + (seconds % 1000.0) as f32 * 6.0
+        wave.push(Vec2{ x: x as f32, y: area.h as f32 * 0.5 + turn.sin() * high })
+        x += 4
+    }
+    view.set_draw_color(sdl::Color{ r: 90, g: 200, b: 170 })
+    view.lines(&wave[..])
+    view.texture(ball, none, sdl::FRect{ x: at.x - 32.0, y: at.y - 32.0, w: 64.0, h: 64.0 })
+    view.set_draw_color(sdl::Color{ r: 235, g: 235, b: 235 })
+    view.debug_text(12.0, 12.0, "Space, the mouse or a pad: a tone. Escape: quit.")
 }
 
 /// How many turns of the loop `--frames` says to make, -1 for no end.

@@ -1,0 +1,372 @@
+// Colours, palettes and the formats of pixels.
+//
+// Not bound: `SDL_GetMasksForPixelFormat`: `get_pixel_format_details` has the masks.
+// Not bound: `SDL_MapRGB`, `SDL_GetRGB`: `map_rgba` and `get_rgba`, whose alpha is 255 where
+// a format has none.
+
+/// The library's `SDL_Color`: a colour, red, green, blue and alpha, each 0 to 255.
+pub struct Color {
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub a: u8 = 255
+
+    /// The same colour, each part 0 to 1.
+    pub fn to_fcolor(&self) -> FColor {
+        return FColor{ r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: a as f32 / 255.0 }
+    }
+}
+
+impl Eq for Color {
+    fn eq(&self, rhs: &Color) -> bool {
+        return r == rhs.r && g == rhs.g && b == rhs.b && a == rhs.a
+    }
+}
+
+/// The library's `SDL_FColor`: a colour, red, green, blue and alpha, each 0 to 1, or brighter
+/// than 1 where the picture has a high dynamic range.
+pub struct FColor {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32 = 1.0
+}
+
+impl Eq for FColor {
+    fn eq(&self, rhs: &FColor) -> bool {
+        return r == rhs.r && g == rhs.g && b == rhs.b && a == rhs.a
+    }
+}
+
+pub(module) fn fcolor_to_c(v: FColor) -> native::SDL_FColor {
+    return native::SDL_FColor{ r: v.r, g: v.g, b: v.b, a: v.a }
+}
+
+// SDL's formats named by their bytes in memory, `SDL_PIXELFORMAT_RGBA32` and the rest, which C
+// defines as the packed format that lays them out so on the machine it is built for. Every
+// machine Dazzle builds for is little-endian, where RGBA32's bytes r, g, b, a are the packed
+// ABGR8888. `byte_order_formats_are_sdl_s` holds them to SDL's.
+
+/// Four bytes a pixel, r, g, b, a in memory.
+pub const PIXELFORMAT_RGBA32: PixelFormat = .ABGR8888
+
+/// Four bytes a pixel, a, r, g, b in memory.
+pub const PIXELFORMAT_ARGB32: PixelFormat = .BGRA8888
+
+/// Four bytes a pixel, b, g, r, a in memory.
+pub const PIXELFORMAT_BGRA32: PixelFormat = .ARGB8888
+
+/// Four bytes a pixel, a, b, g, r in memory.
+pub const PIXELFORMAT_ABGR32: PixelFormat = .RGBA8888
+
+/// Four bytes a pixel, r, g, b in memory and one of no meaning.
+pub const PIXELFORMAT_RGBX32: PixelFormat = .XBGR8888
+
+/// Four bytes a pixel, one of no meaning in memory and then r, g, b.
+pub const PIXELFORMAT_XRGB32: PixelFormat = .BGRX8888
+
+/// Four bytes a pixel, b, g, r in memory and one of no meaning.
+pub const PIXELFORMAT_BGRX32: PixelFormat = .XRGB8888
+
+/// Four bytes a pixel, one of no meaning in memory and then b, g, r.
+pub const PIXELFORMAT_XBGR32: PixelFormat = .RGBX8888
+
+/// Whether a format has its brightness and its colour apart, as a camera or a video gives
+/// them: SDL's `SDL_ISPIXELFORMAT_FOURCC`.
+pub(module) fn is_fourcc(format: PixelFormat) -> bool {
+    return format != .UNKNOWN && (format as u32 >> 28 & 0xF) != 1
+}
+
+/// How many bits a colour of a format has at most, as far as 8 is not enough.
+pub(module) fn get_bits(format: PixelFormat) -> i32 {
+    switch format {
+        case XRGB2101010, XBGR2101010, ARGB2101010, ABGR2101010 {
+            return 10
+        }
+        default {
+            return 8
+        }
+    }
+}
+
+/// Whether a format's pixels are the numbers of a palette's colours.
+pub(module) fn is_indexed(format: PixelFormat) -> bool {
+    switch format {
+        case INDEX1LSB, INDEX1MSB, INDEX2LSB, INDEX2MSB, INDEX4LSB, INDEX4MSB, INDEX8 {
+            return true
+        }
+        default {
+            return false
+        }
+    }
+}
+
+/// Whether a format's colours are in planes of their own, after the brightness.
+pub(module) fn is_planar(format: PixelFormat) -> bool {
+    switch format {
+        case YV12, IYUV, NV12, NV21, P010 {
+            return true
+        }
+        default {}
+    }
+    return false
+}
+
+/// The bytes a row of `w` pixels of `format` takes: SDL reads and writes so many at each row,
+/// whatever the pitch says. The target's own format, `.UNKNOWN`, takes sixteen a pixel at
+/// most. A planar format's row is its Y plane's.
+pub(module) fn row_bytes(format: PixelFormat, w: i32) -> usize {
+    let n = w.max(0) as usize
+    switch format {
+        case UNKNOWN, EXTERNAL_OES, MJPG {
+            return n * 16
+        }
+        // Pixels in pairs, so a row has an even number.
+        case YUY2, UYVY, YVYU, P010 {
+            return (n + 1) / 2 * 4
+        }
+        case YV12, IYUV, NV12, NV21 {
+            return n
+        }
+        default {}
+    }
+    // SDL's `SDL_BYTESPERPIXEL` and, for formats of less than a byte, `SDL_BITSPERPIXEL`.
+    let bytes = (format as u32 & 0xff) as usize
+    if bytes > 0 {
+        return n * bytes
+    }
+    return (n * (format as u32 >> 8 & 0xff) as usize + 7) / 8
+}
+
+/// The bytes of `h` rows, one each `pitch` bytes, with the colours of a planar format, whose
+/// rows are half as many and, together, as long.
+pub(module) fn rows_bytes(format: PixelFormat, h: i32, pitch: i32) -> usize {
+    let p = pitch.max(0) as usize
+    let n = h.max(0) as usize
+    if is_planar(format) {
+        return p * n + (p + 1) / 2 * ((n + 1) / 2) * 2
+    }
+    return p * n
+}
+
+/// Panics unless `len` bytes hold `h` rows of `w` pixels of `format`, a row each `pitch`
+/// bytes: SDL takes a pointer and trusts it. A planar format's U and V planes follow its Y.
+pub(module) fn check_rows(format: PixelFormat, w: i32, h: i32, pitch: i32, len: usize) {
+    if h < 0 || pitch < 0 || (pitch as usize) < row_bytes(format, w) {
+        panic!("sdl: {} rows of {} bytes, for {} pixels each", h, pitch, w)
+    }
+    let need = rows_bytes(format, h, pitch)
+    if need > len {
+        panic!("sdl: {} rows of {} bytes are {} bytes, past the {} given", h, pitch, need, len)
+    }
+}
+
+/// Get the human readable name of a pixel format.
+///
+/// The library's `SDL_GetPixelFormatName`: `const char *SDL_GetPixelFormatName(SDL_PixelFormat format)`.
+#[main_thread]
+pub fn get_pixel_format_name(format: PixelFormat) -> const &str {
+    return native::SDL_GetPixelFormatName(pixel_format_to_c(format))
+}
+
+/// The library's `SDL_PixelFormatDetails`: where in a pixel's number each colour is.
+pub struct PixelFormatDetails {
+    pub format:          PixelFormat
+    pub bits_per_pixel:  u8
+    pub bytes_per_pixel: u8
+    pub r_mask:          u32
+    pub g_mask:          u32
+    pub b_mask:          u32
+    pub a_mask:          u32
+    pub r_bits:          u8
+    pub g_bits:          u8
+    pub b_bits:          u8
+    pub a_bits:          u8
+    pub r_shift:         u8
+    pub g_shift:         u8
+    pub b_shift:         u8
+    pub a_shift:         u8
+}
+
+/// Create an SDL_PixelFormatDetails structure corresponding to a pixel format.
+///
+/// The library's `SDL_GetPixelFormatDetails`: `const SDL_PixelFormatDetails *SDL_GetPixelFormatDetails(SDL_PixelFormat format)`.
+/// Copied.
+#[main_thread]
+pub fn get_pixel_format_details(format: PixelFormat) !-> PixelFormatDetails {
+    let p = native::SDL_GetPixelFormatDetails(pixel_format_to_c(format))
+    if p == null {
+        return error("SDL_GetPixelFormatDetails: {}", get_error())
+    }
+    // SDL's own, kept until `quit`, and read here at once.
+    let d = unsafe {
+        p[0]
+    }
+    return PixelFormatDetails{
+        format: format,
+        bits_per_pixel: d.bits_per_pixel,
+        bytes_per_pixel: d.bytes_per_pixel,
+        r_mask: d.Rmask,
+        g_mask: d.Gmask,
+        b_mask: d.Bmask,
+        a_mask: d.Amask,
+        r_bits: d.Rbits,
+        g_bits: d.Gbits,
+        b_bits: d.Bbits,
+        a_bits: d.Abits,
+        r_shift: d.Rshift,
+        g_shift: d.Gshift,
+        b_shift: d.Bshift,
+        a_shift: d.Ashift,
+    }
+}
+
+/// Convert a bpp value and RGBA masks to an enumerated pixel format.
+///
+/// The library's `SDL_GetPixelFormatForMasks`: `SDL_PixelFormat SDL_GetPixelFormatForMasks(int bpp, unsigned int Rmask, unsigned int Gmask, unsigned int Bmask, unsigned int Amask)`.
+/// `none` if SDL has no format with those bits.
+#[main_thread]
+pub fn get_pixel_format_for_masks(
+    bpp: i32,
+    r_mask: u32,
+    g_mask: u32,
+    b_mask: u32,
+    a_mask: u32
+) -> PixelFormat? {
+    let f = PixelFormat::from_value(native::SDL_GetPixelFormatForMasks(bpp, r_mask, g_mask, b_mask, a_mask) as i64) or .UNKNOWN
+    if f == .UNKNOWN {
+        return none
+    }
+    return f
+}
+
+/// Map an RGBA quadruple to a pixel value for a given pixel format.
+///
+/// The library's `SDL_MapRGBA`: `unsigned int SDL_MapRGBA(const SDL_PixelFormatDetails *format, const SDL_Palette *palette, unsigned char r, unsigned char g, unsigned char b, unsigned char a)`.
+/// The number of the pixel nearest a colour. A format with a palette has the nearest of
+/// `palette`'s colours, and 0 without one; `Surface::map_rgba` uses a surface's own.
+#[main_thread]
+pub fn map_rgba(format: PixelFormat, palette: (&Palette)?, c: Color) -> u32 {
+    let mut p: ^native::SDL_Palette = null
+    if let q = palette {
+        p = q.m
+    }
+    return native::SDL_MapRGBA(native::SDL_GetPixelFormatDetails(pixel_format_to_c(format)), p, c.r, c.g, c.b, c.a)
+}
+
+/// Get RGBA values from a pixel in the specified format.
+///
+/// The library's `SDL_GetRGBA`: `void SDL_GetRGBA(unsigned int pixelvalue, const SDL_PixelFormatDetails *format, const SDL_Palette *palette, unsigned char *r, unsigned char *g, unsigned char *b, unsigned char *a)`.
+/// The colour a pixel's number is. All 0 for one its `palette` has not.
+#[main_thread]
+pub fn get_rgba(pixel: u32, format: PixelFormat, palette: (&Palette)?) -> Color {
+    let mut p: ^native::SDL_Palette = null
+    if let q = palette {
+        p = q.m
+    }
+    let mut c = Color{ r: 0, g: 0, b: 0 }
+    let details = native::SDL_GetPixelFormatDetails(pixel_format_to_c(format))
+    native::SDL_GetRGBA(pixel, details, p, &mut c.r, &mut c.g, &mut c.b, &mut c.a)
+    return c
+}
+
+/// Colours a pixel names by number. A surface or texture given one keeps it, however long
+/// the `Palette` lives, and changes with it.
+pub struct Palette {
+    pub(module) m: own ^mut native::SDL_Palette
+
+    /// Create a palette structure with the specified number of color entries.
+    ///
+    /// The library's `SDL_CreatePalette`: `SDL_Palette *SDL_CreatePalette(int ncolors)`.
+    /// Every colour of it white; from 1 to 256.
+    #[main_thread]
+    pub fn create(colors: i32) !-> Palette {
+        if colors < 1 || colors > 256 {
+            return error("SDL_CreatePalette: {} colours", colors)
+        }
+        // Memory for all that a pixel can name, since a pixel may name one the palette has not,
+        // and SDL reads it all the same.
+        let p = native::SDL_CreatePalette(256)
+        if p == null {
+            return error("SDL_CreatePalette: {}", get_error())
+        }
+        // A member SDL reads and never frees by, as its BMP reader lowers it.
+        unsafe {
+            p[0].ncolors = colors
+        }
+        // What the caller made is the caller's to destroy.
+        return unsafe {
+            Palette{ m: p }
+        }
+    }
+
+    /// How many colours it has.
+    pub fn len(&self) -> usize {
+        // This handle keeps the palette, whose number of colours SDL never changes.
+        return unsafe {
+            m[0].ncolors
+        } as usize
+    }
+
+    /// Set a range of colors in a palette.
+    ///
+    /// The library's `SDL_SetPaletteColors`: `bool SDL_SetPaletteColors(SDL_Palette *palette, const SDL_Color *colors, int firstcolor, int ncolors)`.
+    /// Those from number `first` on. A panic if there are more than the palette has room for.
+    #[main_thread]
+    pub fn set_colors(&self, colors: &[]Color, first: usize) {
+        if first > self.len() || colors.len > self.len() - first {
+            panic!("sdl: {} colours from {} on, in a palette of {}", colors.len, first, self.len())
+        }
+        if colors.len == 0 {
+            return
+        }
+        // `layouts_are_sdl_s` tests that a `Color` is laid out as an `SDL_Color`.
+        native::SDL_SetPaletteColors(m, unsafe {
+            colors.ptr as ^native::SDL_Color
+        }, count_of(first), count_of(colors.len))
+    }
+
+    /// Its colours, copied.
+    pub fn colors(&self) -> List<Color> {
+        let mut out = List<Color>()
+        for i in 0..self.len() {
+            // Below the number of colours SDL allocated.
+            let c = unsafe {
+                m[0].colors[i]
+            }
+            out.push(Color{ r: c.r, g: c.g, b: c.b, a: c.a })
+        }
+        return out
+    }
+}
+
+impl Drop for Palette {
+    /// Free a palette created with SDL_CreatePalette().
+    ///
+    /// The library's `SDL_DestroyPalette`: `void SDL_DestroyPalette(SDL_Palette *palette)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // Memory alone, which SDL frees when no surface has it either; `quit` leaves it.
+        native::SDL_DestroyPalette(m)
+    }
+}
+
+/// Compose a custom blend mode for renderers.
+///
+/// The library's `SDL_ComposeCustomBlendMode`: `unsigned int SDL_ComposeCustomBlendMode(SDL_BlendFactor srcColorFactor, SDL_BlendFactor dstColorFactor, SDL_BlendOperation colorOperation, SDL_BlendFactor srcAlphaFactor, SDL_BlendFactor dstAlphaFactor, SDL_BlendOperation alphaOperation)`.
+/// A `BlendMode` SDL has no name for: `colour = source * src_color op dest * dst_color`, and
+/// alpha the same with its own three. A renderer that cannot do it gives an error when it is
+/// set; a surface can do none.
+#[main_thread]
+pub fn compose_custom_blend_mode(
+    src_color: BlendFactor,
+    dst_color: BlendFactor,
+    color_op: BlendOperation,
+    src_alpha: BlendFactor,
+    dst_alpha: BlendFactor,
+    alpha_op: BlendOperation
+) -> BlendMode {
+    return BlendMode{
+        value: native::SDL_ComposeCustomBlendMode(blend_factor_to_c(src_color), blend_factor_to_c(dst_color), blend_operation_to_c(color_op), blend_factor_to_c(src_alpha), blend_factor_to_c(dst_alpha), blend_operation_to_c(alpha_op)),
+    }
+}

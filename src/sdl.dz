@@ -39,10 +39,14 @@ pub(module) enum Part {
     AUDIO
     JOYSTICK
     GAMEPAD
+    SENSOR
+    CAMERA
+    /// `Cursor::animated`'s, which go before SDL's video does: see `end_animated_cursors`.
+    ANIMATED_CURSOR
 }
 
 /// How many times each `Part` has been stopped.
-static ERAS: [5]u64 = [0, 0, 0, 0, 0]
+static ERAS: [8]u64 = [0, 0, 0, 0, 0, 0, 0, 0]
 
 /// The `era` a handle of `part` made now is of.
 #[main_thread]
@@ -112,11 +116,21 @@ fn no_sound_driver(flags: InitFlags) -> const &str {
 /// Shut down specific SDL subsystems.
 ///
 /// The library's `SDL_QuitSubSystem`: `void SDL_QuitSubSystem(unsigned int flags)`.
-/// What it stops SDL destroys: the windows of `.VIDEO`, the streams of `.AUDIO`, the open
-/// devices of `.JOYSTICK` and `.GAMEPAD`. A handle made before then is of no more use: it
-/// may be dropped, and any other use of it stops the program.
+/// What it stops SDL destroys: the windows and renderers of `.VIDEO`, the streams of `.AUDIO`,
+/// the open devices of `.JOYSTICK`, `.GAMEPAD`, `.SENSOR` and `.CAMERA`. A handle made before
+/// then is of no more use: it may be dropped, and any other use of it stops the program. So
+/// does stopping `.VIDEO` while a texture is locked, or `.CAMERA` while a frame is held.
+/// Animated cursors go with the first stop of `.VIDEO`, however often it was started.
 #[main_thread]
 pub fn quit_sub_system(flags: InitFlags) {
+    if flags.has(.VIDEO) {
+        none_locked("quit_sub_system")
+        end_animated_cursors()
+        ERAS[Part::ANIMATED_CURSOR as usize] += 1
+    }
+    if flags.has(.CAMERA) {
+        no_frame_held("quit_sub_system")
+    }
     let before = was_init(.{})
     native::SDL_QuitSubSystem(flags as u32)
     let after = was_init(.{})
@@ -133,6 +147,12 @@ pub fn quit_sub_system(flags: InitFlags) {
     if before.has(.GAMEPAD) && !after.has(.GAMEPAD) {
         ERAS[Part::GAMEPAD as usize] += 1
     }
+    if before.has(.SENSOR) && !after.has(.SENSOR) {
+        ERAS[Part::SENSOR as usize] += 1
+    }
+    if before.has(.CAMERA) && !after.has(.CAMERA) {
+        ERAS[Part::CAMERA as usize] += 1
+    }
 }
 
 /// Get a mask of the specified subsystems which are currently initialized.
@@ -148,10 +168,25 @@ pub fn was_init(flags: InitFlags) -> InitFlags {
 ///
 /// The library's `SDL_Quit`: `void SDL_Quit(void)`.
 /// It stops every subsystem however often each was started, and destroys what they own, as
-/// `quit_sub_system` says.
+/// `quit_sub_system` says. SDL's core is left, a little memory, if a `FileDialog` is still on
+/// the screen: one of SDL's threads waits for its answer.
 #[main_thread]
 pub fn quit() {
-    native::SDL_Quit()
+    none_locked("quit")
+    no_frame_held("quit")
+    end_animated_cursors()
+    if silence_dialogs() {
+        // Each counts how often it was started.
+        loop {
+            let started = native::SDL_WasInit(0)
+            if started == 0 {
+                break
+            }
+            native::SDL_QuitSubSystem(started)
+        }
+    } else {
+        native::SDL_Quit()
+    }
     for i in 0..ERAS.len {
         ERAS[i] += 1
     }
@@ -194,8 +229,7 @@ pub fn get_app_metadata_property(name: &cstr) -> String? {
 /// Retrieve a message about the last error that occurred on the current thread.
 ///
 /// The library's `SDL_GetError`: `const char *SDL_GetError(void)`.
-/// Copied: SDL writes over its text at the next error.
-#[main_thread]
+/// Copied: SDL writes over its text at the next error. Each thread has its own.
 pub fn get_error() -> String {
     return text_of(native::SDL_GetError())
 }

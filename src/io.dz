@@ -552,14 +552,14 @@ pub struct IoStream {
 impl Drop for IoStream {
     #[main_thread]
     fn drop(&mut self) {
-        // SDL closes none itself, so one is closed after `quit` as before it.
+        // SDL closes none itself, so one is closed after `quit` as before it. But then SDL has
+        // forgotten where the bytes of a `memory()` one are, and leaves them.
         if m != null {
             native::SDL_CloseIO(m)
         }
     }
 }
 
-#[main_thread]
 fn stream(p: ^mut native::SDL_IOStream, what: &str) !-> IoStream {
     if p == null {
         return error("{}: {}", what, get_error())

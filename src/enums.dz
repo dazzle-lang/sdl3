@@ -1,4 +1,4 @@
-// SDL's enums, as SDL 2.32's headers declare them, written from them by
+// SDL's enums, as SDL 3.4's headers declare them, written from them by
 // `tools/gen_enums.py`: each is the binding's own, so it has `name`, `from_value`
 // and `variants`, and a parameter that takes one takes `.SPACE` (Dazzle's D-0175).
 // `enums_test.dz` holds every value to SDL's.
@@ -2858,6 +2858,416 @@ pub enum Sandbox : i32 {
     MACOS = 4
 }
 
+/// What a pixel's numbers mean as light: which red, green and blue, and on which curve.
+pub enum Colorspace : u32 {
+    UNKNOWN = 0
+    /// Equivalent to DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709
+    SRGB = 301991328
+    /// Equivalent to DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+    SRGB_LINEAR = 301991168
+    /// Equivalent to DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
+    HDR10 = 301999616
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_FULL_G22_NONE_P709_X601
+    JPEG = 570426566
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601
+    BT601_LIMITED = 554703046
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601
+    BT601_FULL = 571480262
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709
+    BT709_LIMITED = 554697761
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709
+    BT709_FULL = 571474977
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020
+    BT2020_LIMITED = 554706441
+    /// Equivalent to DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020
+    BT2020_FULL = 571483657
+}
+
+/// SDL's `SDL_Colorspace` for a `Colorspace`.
+pub(module) fn colorspace_to_c(v: Colorspace) -> native::SDL_Colorspace {
+    switch v {
+        case UNKNOWN {
+            return .SDL_COLORSPACE_UNKNOWN
+        }
+        case SRGB {
+            return .SDL_COLORSPACE_SRGB
+        }
+        case SRGB_LINEAR {
+            return .SDL_COLORSPACE_SRGB_LINEAR
+        }
+        case HDR10 {
+            return .SDL_COLORSPACE_HDR10
+        }
+        case JPEG {
+            return .SDL_COLORSPACE_JPEG
+        }
+        case BT601_LIMITED {
+            return .SDL_COLORSPACE_BT601_LIMITED
+        }
+        case BT601_FULL {
+            return .SDL_COLORSPACE_BT601_FULL
+        }
+        case BT709_LIMITED {
+            return .SDL_COLORSPACE_BT709_LIMITED
+        }
+        case BT709_FULL {
+            return .SDL_COLORSPACE_BT709_FULL
+        }
+        case BT2020_LIMITED {
+            return .SDL_COLORSPACE_BT2020_LIMITED
+        }
+        case BT2020_FULL {
+            return .SDL_COLORSPACE_BT2020_FULL
+        }
+    }
+}
+
+/// How pixels are read when a picture is drawn larger or smaller.
+pub enum ScaleMode : i32 {
+    INVALID = -1
+    /// nearest pixel sampling
+    NEAREST = 0
+    /// linear filtering
+    LINEAR = 1
+    /// nearest pixel sampling with improved scaling for pixel art, available since SDL 3.4.0
+    PIXELART = 2
+}
+
+/// SDL's `SDL_ScaleMode` for a `ScaleMode`.
+pub(module) fn scale_mode_to_c(v: ScaleMode) -> native::SDL_ScaleMode {
+    switch v {
+        case INVALID {
+            return .SDL_SCALEMODE_INVALID
+        }
+        case NEAREST {
+            return .SDL_SCALEMODE_NEAREST
+        }
+        case LINEAR {
+            return .SDL_SCALEMODE_LINEAR
+        }
+        case PIXELART {
+            return .SDL_SCALEMODE_PIXELART
+        }
+    }
+}
+
+/// Which way a picture is mirrored.
+pub enum FlipMode : i32 {
+    /// Do not flip
+    NONE = 0
+    /// flip horizontally
+    HORIZONTAL = 1
+    /// flip vertically
+    VERTICAL = 2
+    /// flip horizontally and vertically (not a diagonal flip)
+    HORIZONTAL_AND_VERTICAL = 3
+}
+
+/// SDL's `SDL_FlipMode` for a `FlipMode`.
+pub(module) fn flip_mode_to_c(v: FlipMode) -> native::SDL_FlipMode {
+    switch v {
+        case NONE {
+            return .SDL_FLIP_NONE
+        }
+        case HORIZONTAL {
+            return .SDL_FLIP_HORIZONTAL
+        }
+        case VERTICAL {
+            return .SDL_FLIP_VERTICAL
+        }
+        case HORIZONTAL_AND_VERTICAL {
+            return .SDL_FLIP_HORIZONTAL_AND_VERTICAL
+        }
+    }
+}
+
+/// How `compose_custom_blend_mode` joins what is drawn with what is there.
+pub enum BlendOperation : i32 {
+    /// dst + src: supported by all renderers
+    ADD = 1
+    /// src - dst : supported by D3D, OpenGL, OpenGLES, and Vulkan
+    SUBTRACT = 2
+    /// dst - src : supported by D3D, OpenGL, OpenGLES, and Vulkan
+    REV_SUBTRACT = 3
+    /// min(dst, src) : supported by D3D, OpenGL, OpenGLES, and Vulkan
+    MINIMUM = 4
+    /// max(dst, src) : supported by D3D, OpenGL, OpenGLES, and Vulkan
+    MAXIMUM = 5
+}
+
+/// SDL's `SDL_BlendOperation` for a `BlendOperation`.
+pub(module) fn blend_operation_to_c(v: BlendOperation) -> native::SDL_BlendOperation {
+    switch v {
+        case ADD {
+            return .SDL_BLENDOPERATION_ADD
+        }
+        case SUBTRACT {
+            return .SDL_BLENDOPERATION_SUBTRACT
+        }
+        case REV_SUBTRACT {
+            return .SDL_BLENDOPERATION_REV_SUBTRACT
+        }
+        case MINIMUM {
+            return .SDL_BLENDOPERATION_MINIMUM
+        }
+        case MAXIMUM {
+            return .SDL_BLENDOPERATION_MAXIMUM
+        }
+    }
+}
+
+/// What `compose_custom_blend_mode` multiplies a colour by first.
+pub enum BlendFactor : i32 {
+    /// 0, 0, 0, 0
+    ZERO = 1
+    /// 1, 1, 1, 1
+    ONE = 2
+    /// srcR, srcG, srcB, srcA
+    SRC_COLOR = 3
+    /// 1-srcR, 1-srcG, 1-srcB, 1-srcA
+    ONE_MINUS_SRC_COLOR = 4
+    /// srcA, srcA, srcA, srcA
+    SRC_ALPHA = 5
+    /// 1-srcA, 1-srcA, 1-srcA, 1-srcA
+    ONE_MINUS_SRC_ALPHA = 6
+    /// dstR, dstG, dstB, dstA
+    DST_COLOR = 7
+    /// 1-dstR, 1-dstG, 1-dstB, 1-dstA
+    ONE_MINUS_DST_COLOR = 8
+    /// dstA, dstA, dstA, dstA
+    DST_ALPHA = 9
+    /// 1-dstA, 1-dstA, 1-dstA, 1-dstA
+    ONE_MINUS_DST_ALPHA = 10
+}
+
+/// SDL's `SDL_BlendFactor` for a `BlendFactor`.
+pub(module) fn blend_factor_to_c(v: BlendFactor) -> native::SDL_BlendFactor {
+    switch v {
+        case ZERO {
+            return .SDL_BLENDFACTOR_ZERO
+        }
+        case ONE {
+            return .SDL_BLENDFACTOR_ONE
+        }
+        case SRC_COLOR {
+            return .SDL_BLENDFACTOR_SRC_COLOR
+        }
+        case ONE_MINUS_SRC_COLOR {
+            return .SDL_BLENDFACTOR_ONE_MINUS_SRC_COLOR
+        }
+        case SRC_ALPHA {
+            return .SDL_BLENDFACTOR_SRC_ALPHA
+        }
+        case ONE_MINUS_SRC_ALPHA {
+            return .SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA
+        }
+        case DST_COLOR {
+            return .SDL_BLENDFACTOR_DST_COLOR
+        }
+        case ONE_MINUS_DST_COLOR {
+            return .SDL_BLENDFACTOR_ONE_MINUS_DST_COLOR
+        }
+        case DST_ALPHA {
+            return .SDL_BLENDFACTOR_DST_ALPHA
+        }
+        case ONE_MINUS_DST_ALPHA {
+            return .SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA
+        }
+    }
+}
+
+/// What a texture is for.
+pub enum TextureAccess : i32 {
+    /// Changes rarely, not lockable
+    STATIC = 0
+    /// Changes frequently, lockable
+    STREAMING = 1
+    /// Texture can be used as a render target
+    TARGET = 2
+}
+
+/// SDL's `SDL_TextureAccess` for a `TextureAccess`.
+pub(module) fn texture_access_to_c(v: TextureAccess) -> native::SDL_TextureAccess {
+    switch v {
+        case STATIC {
+            return .SDL_TEXTUREACCESS_STATIC
+        }
+        case STREAMING {
+            return .SDL_TEXTUREACCESS_STREAMING
+        }
+        case TARGET {
+            return .SDL_TEXTUREACCESS_TARGET
+        }
+    }
+}
+
+/// What `Renderer::geometry` draws past a texture's edge.
+pub enum TextureAddressMode : i32 {
+    INVALID = -1
+    /// Wrapping is enabled if texture coordinates are outside [0, 1], this is the default
+    AUTO = 0
+    /// Texture coordinates are clamped to the [0, 1] range
+    CLAMP = 1
+    /// The texture is repeated (tiled)
+    WRAP = 2
+}
+
+/// SDL's `SDL_TextureAddressMode` for a `TextureAddressMode`.
+pub(module) fn texture_address_mode_to_c(v: TextureAddressMode) -> native::SDL_TextureAddressMode {
+    switch v {
+        case INVALID {
+            return .SDL_TEXTURE_ADDRESS_INVALID
+        }
+        case AUTO {
+            return .SDL_TEXTURE_ADDRESS_AUTO
+        }
+        case CLAMP {
+            return .SDL_TEXTURE_ADDRESS_CLAMP
+        }
+        case WRAP {
+            return .SDL_TEXTURE_ADDRESS_WRAP
+        }
+    }
+}
+
+/// How a renderer fits a program's own size to its window's.
+pub enum LogicalPresentation : i32 {
+    /// There is no logical size in effect
+    DISABLED = 0
+    /// The rendered content is stretched to the output resolution
+    STRETCH = 1
+    /// The rendered content is fit to the largest dimension and the other dimension is
+    /// letterboxed with the clear color
+    LETTERBOX = 2
+    /// The rendered content is fit to the smallest dimension and the other dimension extends
+    /// beyond the output bounds
+    OVERSCAN = 3
+    /// The rendered content is scaled up by integer multiples to fit the output resolution
+    INTEGER_SCALE = 4
+}
+
+/// SDL's `SDL_RendererLogicalPresentation` for a `LogicalPresentation`.
+pub(module) fn logical_presentation_to_c(
+    v: LogicalPresentation
+) -> native::SDL_RendererLogicalPresentation {
+    switch v {
+        case DISABLED {
+            return .SDL_LOGICAL_PRESENTATION_DISABLED
+        }
+        case STRETCH {
+            return .SDL_LOGICAL_PRESENTATION_STRETCH
+        }
+        case LETTERBOX {
+            return .SDL_LOGICAL_PRESENTATION_LETTERBOX
+        }
+        case OVERSCAN {
+            return .SDL_LOGICAL_PRESENTATION_OVERSCAN
+        }
+        case INTEGER_SCALE {
+            return .SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+        }
+    }
+}
+
+/// Which way a camera on a phone faces.
+pub enum CameraPosition : i32 {
+    UNKNOWN = 0
+    FRONT_FACING = 1
+    BACK_FACING = 2
+}
+
+/// Whether the user lets the program see a camera.
+pub enum CameraPermission : i32 {
+    DENIED = -1
+    PENDING = 0
+    APPROVED = 1
+}
+
+/// What a pen is doing, in its events.
+#[flags]
+pub enum PenInputFlags : u32 {
+    /// pen is pressed down
+    DOWN = 0x1
+    /// button 1 is pressed
+    BUTTON_1 = 0x2
+    /// button 2 is pressed
+    BUTTON_2 = 0x4
+    /// button 3 is pressed
+    BUTTON_3 = 0x8
+    /// button 4 is pressed
+    BUTTON_4 = 0x10
+    /// button 5 is pressed
+    BUTTON_5 = 0x20
+    /// eraser tip is used
+    ERASER_TIP = 0x40000000
+    /// pen is in proximity (since SDL 3.4.0)
+    IN_PROXIMITY = 0x80000000
+}
+
+/// What a pen measures.
+pub enum PenAxis : i32 {
+    /// Pen pressure. Unidirectional: 0 to 1.0
+    PRESSURE = 0
+    /// Pen horizontal tilt angle. Bidirectional: -90.0 to 90.0 (left-to-right)
+    XTILT = 1
+    /// Pen vertical tilt angle. Bidirectional: -90.0 to 90.0 (top-to-down)
+    YTILT = 2
+    /// Pen distance to drawing surface. Unidirectional: 0.0 to 1.0
+    DISTANCE = 3
+    /// Pen barrel rotation. Bidirectional: -180 to 179.9 (clockwise, 0 is facing up, -180.0 is
+    /// facing down)
+    ROTATION = 4
+    /// Pen finger wheel or slider (e.g., Airbrush Pen). Unidirectional: 0 to 1.0
+    SLIDER = 5
+    /// Pressure from squeezing the pen ("barrel pressure")
+    TANGENTIAL_PRESSURE = 6
+}
+
+/// Whether a pen touches the display.
+pub enum PenDeviceType : i32 {
+    /// Not a valid pen device
+    INVALID = -1
+    /// Don't know specifics of this pen
+    UNKNOWN = 0
+    /// Pen touches display
+    DIRECT = 1
+    /// Pen touches something that isn't the display
+    INDIRECT = 2
+}
+
+/// What kind of surface fingers touch.
+pub enum TouchDeviceType : i32 {
+    INVALID = -1
+    /// touch screen with window-relative coordinates
+    DIRECT = 0
+    /// trackpad with absolute device coordinates
+    INDIRECT_ABSOLUTE = 1
+    /// trackpad with screen cursor-relative coordinates
+    INDIRECT_RELATIVE = 2
+}
+
+/// What a file dialog asks for.
+pub enum FileDialogType : i32 {
+    OPEN_FILE = 0
+    SAVE_FILE = 1
+    OPEN_FOLDER = 2
+}
+
+/// SDL's `SDL_FileDialogType` for a `FileDialogType`.
+pub(module) fn file_dialog_type_to_c(v: FileDialogType) -> native::SDL_FileDialogType {
+    switch v {
+        case OPEN_FILE {
+            return .SDL_FILEDIALOG_OPENFILE
+        }
+        case SAVE_FILE {
+            return .SDL_FILEDIALOG_SAVEFILE
+        }
+        case OPEN_FOLDER {
+            return .SDL_FILEDIALOG_OPENFOLDER
+        }
+    }
+}
+
 /// What a key types in the user's layout: on a French keyboard the key `Scancode::Q` is
 /// `Keycode::A`. A letter or other character is its code point, lower case, so a code
 /// may be one SDL has no name for; `.ESCAPE` and the rest are SDL's names.
@@ -3132,5 +3542,34 @@ impl Eq for Keycode {
 impl Hash for Keycode {
     fn hash(&self) -> u64 {
         return value.hash()
+    }
+}
+
+/// How what is drawn meets what is there: SDL's names, or a mode of
+/// `compose_custom_blend_mode`.
+pub struct BlendMode {
+    pub value: u32
+
+    /// no blending: dstRGBA = srcRGBA
+    pub const NONE: BlendMode = BlendMode{ value: 0 }
+    /// alpha blending: dstRGB = (srcRGB * srcA) + (dstRGB * (1-srcA)), dstA = srcA + (dstA *
+    /// (1-srcA))
+    pub const BLEND: BlendMode = BlendMode{ value: 1 }
+    /// pre-multiplied alpha blending: dstRGBA = srcRGBA + (dstRGBA * (1-srcA))
+    pub const BLEND_PREMULTIPLIED: BlendMode = BlendMode{ value: 16 }
+    /// additive blending: dstRGB = (srcRGB * srcA) + dstRGB, dstA = dstA
+    pub const ADD: BlendMode = BlendMode{ value: 2 }
+    /// pre-multiplied additive blending: dstRGB = srcRGB + dstRGB, dstA = dstA
+    pub const ADD_PREMULTIPLIED: BlendMode = BlendMode{ value: 32 }
+    /// color modulate: dstRGB = srcRGB * dstRGB, dstA = dstA
+    pub const MOD: BlendMode = BlendMode{ value: 4 }
+    /// color multiply: dstRGB = (srcRGB * dstRGB) + (dstRGB * (1-srcA)), dstA = dstA
+    pub const MUL: BlendMode = BlendMode{ value: 8 }
+    pub const INVALID: BlendMode = BlendMode{ value: 2147483647 }
+}
+
+impl Eq for BlendMode {
+    fn eq(&self, rhs: &BlendMode) -> bool {
+        return value == rhs.value
     }
 }

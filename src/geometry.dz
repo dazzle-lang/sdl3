@@ -260,6 +260,38 @@ pub(module) fn fpoints_ptr(ps: &[]Vec2) -> ^native::SDL_FPoint in ps {
     }
 }
 
+/// `rs` as SDL's rectangles, with no copy: an `FRect` is laid out as an `SDL_FRect`.
+pub(module) fn frects_ptr(rs: &[]FRect) -> ^native::SDL_FRect in rs {
+    // `layouts_are_sdl_s` tests this.
+    return unsafe {
+        rs.ptr as ^native::SDL_FRect
+    }
+}
+
+/// `r` cut to where any picture may be, some 260 million pixels each way: SDL adds its numbers
+/// in C's `int`, past which there is no telling what it does.
+pub(module) fn within_reach(r: Rect) -> Rect {
+    let most: i64 = 0x0FFFFFFF
+    let x = near(r.x as i64, most)
+    let y = near(r.y as i64, most)
+    return Rect{
+        x: x as i32,
+        y: y as i32,
+        w: (near(r.x as i64 + r.w as i64, most) - x) as i32,
+        h: (near(r.y as i64 + r.h as i64, most) - y) as i32,
+    }
+}
+
+fn near(v: i64, most: i64) -> i64 {
+    if v < -most {
+        return -most
+    }
+    if v > most {
+        return most
+    }
+    return v
+}
+
 /// How many `n` is to SDL, which counts in C's `int`.
 pub(module) fn count_of(n: usize) -> i32 {
     if n > 0x7FFFFFFF {

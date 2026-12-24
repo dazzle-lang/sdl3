@@ -1,0 +1,16 @@
+// error[DZ0592]
+fn frame(r: &sdl::Renderer) {
+    r.clear()
+}
+
+#[main_thread]
+fn run() !-> void {
+    let r = sdl::Renderer::software(sdl::Surface::create(8, 8, .ABGR8888) or return) or return
+    frame(&r)
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

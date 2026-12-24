@@ -1,9 +1,10 @@
 # SDL 3 for Dazzle
 
 [SDL](https://www.libsdl.org) 3.4 for [Dazzle](https://github.com/dazzle-lang/Dazzle):
-windows, OpenGL contexts, the keyboard, mouse and gamepads, sound, files and other programs,
-spelt as Dazzle spells it. `sdl::Window::create` calls the header's `SDL_CreateWindow`, and
-each function's doc comment names the one it calls and its C declaration.
+windows, a 2D renderer, pictures, OpenGL contexts, the keyboard, mouse, gamepads, touch and
+pens, sound, cameras, files and other programs, spelt as Dazzle spells it.
+`sdl::Window::create` calls the header's `SDL_CreateWindow`, and each function's doc comment
+names the one it calls and its C declaration.
 
 It is not the C functions under other names. A program that uses it writes no `unsafe`,
 cannot use a handle that is gone or free one twice, and gets SDL's own message where SDL can
@@ -11,7 +12,7 @@ fail.
 
 ```toml
 [dependencies]
-sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.1.0" }
+sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.2.0" }
 std = { open = true }
 ```
 
@@ -58,7 +59,8 @@ fn main() {
 }
 ```
 
-[`examples/hello`](examples/hello) is a window, gamepads and a tone made as it is played, and
+[`examples/hello`](examples/hello) is a window drawn with SDL's renderer, gamepads and a tone
+made as it is played, and
 [`examples/opengl`](examples/opengl) a triangle in OpenGL 3.3, with glad.
 
 `dz build` fetches this module and SDL itself, at the commits your project's `dazzle.lock`
@@ -66,36 +68,57 @@ pins, and builds SDL with its own CMake from the recipe in [`dazzle.toml`](dazzl
 a static library, for Windows, Linux and macOS. `SDL_MAIN_HANDLED` is defined, so a
 program's `main` is its own: `sdl::init` tells SDL so.
 
-**On Linux** SDL builds the window drivers whose headers it finds, and will not be built
-with none. X11's are in `libx11-dev`, `libxext-dev`, `libxrandr-dev`, `libxcursor-dev`,
-`libxi-dev` and `libxfixes-dev`; Wayland's are in SDL's own list. For sound nothing needs installing: SDL's driver for ALSA is compiled against
-alsa-lib's own headers, which the recipe fetches at a pinned commit where the system has none
-([`cmake/CMakeLists.txt`](cmake/CMakeLists.txt)), and the program loads the system's
-`libasound.so.2` as its sound starts. On a desktop with PipeWire or PulseAudio, ALSA's
-default device is theirs; a Linux with only one of those, and nothing that answers for ALSA,
-needs its own headers there when SDL is built. A machine without the library, or an SDL with
-no driver for a sound card, is an error from `sdl::init(.{ .AUDIO })` that says so, and
+**On Linux** SDL builds the window drivers whose headers it finds, and will not be built with
+none. X11's are in `libx11-dev`, `libxext-dev`, `libxrandr-dev`, `libxcursor-dev`, `libxi-dev`
+and `libxfixes-dev`, and Wayland's in `pkg-config`, `libwayland-dev`, `libwayland-bin`,
+`libxkbcommon-dev` and `libegl-dev`. Either is enough, and an error of the recipe's names what
+is missing where neither is whole. For sound nothing needs installing: SDL's driver for ALSA
+is compiled against alsa-lib's own headers, which the recipe fetches at a pinned commit where
+the system has none ([`cmake/CMakeLists.txt`](cmake/CMakeLists.txt)), and the program loads
+the system's `libasound.so.2` as its sound starts. On a desktop with PipeWire or PulseAudio,
+ALSA's default device is theirs; a Linux with only one of those, and nothing that answers for
+ALSA, needs its own headers there when SDL is built. A machine without the library, or an SDL
+with no driver for a sound card, is an error from `sdl::init(.{ .AUDIO })` that says so, and
 `sdl::get_audio_driver` lists what was built in.
+
+**In a browser**, `dz run --target web examples/hello` draws, plays and reads the mouse as on
+a desktop: Dazzle builds SDL and the program with Emscripten, whose `emcc` it needs on the
+`PATH`. There are no threads there, so an `AudioSource`'s function runs on the main one, while
+the program waits in `present` or `delay`; what takes long between them is heard as a gap. A
+page may not make a sound before it is clicked or a key pressed. There are no file dialogs.
 
 ## Who keeps what alive
 
 - **A handle is a type of this module, which frees it in `drop`**: `Window`, `GlContext`,
   `Cursor`, `Joystick`, `Gamepad`, `AudioDevice`, `AudioStream`, `AudioSource`, `IoStream`,
-  `Storage`, `Process`, `Properties`. It moves and is not copied, so it is freed once and
+  `Storage`, `Process`, `Properties`, `Surface`, `Palette`, `Renderer`, `Texture`, `Camera`,
+  `Sensor`, `FileDialog`. It moves and is not copied, so it is freed once and
   `dz check` refuses its use after.
 - **What SDL destroys with something else keeps that open**: a `GlContext` keeps its window,
   and a popup or child window its parent, so they are dropped in any order.
   `window.share()` is another handle to the same window, open until both are gone. A window
   cannot be made its own parent's parent.
+- **A `Texture` keeps its renderer and a `Renderer` its window**, for SDL destroys them
+  together: dropped in any order, each goes when nothing needs it. A texture drawn by a
+  renderer that did not make it stops the program.
+- **`Renderer::software` takes the `Surface` it draws into**, and lends it back with
+  `surface()` for as long as the renderer is.
+- **Locked pixels are lent by the lock.** `texture.lock(rect)` returns a `TextureLock`, whose
+  `pixels()` are of the lock and whose drop unlocks: `dz check` refuses the pixels after it, and
+  a lock that outlives its texture. While it lives, `present`, `quit`, and a second lock,
+  update or drawing of that texture stop the program, which no signature can refuse. A
+  `CameraFrame` is lent by its `Camera`, and its picture by the frame, in the same way.
 - **An audio device and its streams keep nothing of each other's.** SDL unbinds a stream as
   its device closes, and the stream still holds its samples. `AudioStream::open` makes a
   device for the one stream, and closes it with it.
-- **After `quit`, SDL has destroyed its windows, contexts, pads, devices and streams.** A
+- **After `quit`, SDL has destroyed its windows, contexts, renderers, textures, pads, devices
+  and streams.** A
   handle that is left does nothing when it is dropped, and a call with it panics: "sdl: this
   window was destroyed when SDL was shut down". That holds after SDL is started again too: a
   handle knows which start it is of. It is checked as the program runs, at each call, for no
   signature can say what `quit` ends. A `Process`, an `IoStream`, a `Storage` and a stream made
-  while sound was not started are the program's, and work on.
+  while sound was not started are the program's, and work on; a `Surface`'s pixels are still
+  there to read, and nothing else of it.
 - **What SDL lends is copied, or has the life of what lends it.** Text and lists in an event
   are copied as it is read, so an `Event` may be kept. What SDL returns in memory of its own
   is a `String` or a `List`, copied and freed; text SDL keeps for the program's life is a
@@ -122,16 +145,28 @@ reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is lef
   is moved in, must be `Send`, and is reached afterwards only through `with`, which holds the
   stream while it runs. So the two threads never have it at once, and the function cannot call
   SDL's windows.
+- **A file dialog is asked, not waited for.** `show_open_file_dialog` returns a `FileDialog` at
+  once. SDL answers later, on a thread of its own or on the main one, and its answer goes to a
+  function of the binding's, which keeps it under a lock and puts a `FileDialogEvent` in the
+  queue. The program reads it on the main thread with `answer()`: the files, an empty list if
+  the user closed the dialog, or SDL's error. So nothing of the program's is called on SDL's
+  thread or lent to it, and a `FileDialog` may be dropped, SDL quit or the program ended with
+  the dialog still open.
 - **SDL's other callbacks are not bound**: event filters and watches, timers, log functions,
-  hint callbacks, file dialogs. SDL runs them on whatever thread it is on with a pointer it
-  keeps. File dialogs are for 0.2.0.
+  hint callbacks. SDL runs them on whatever thread it is on with a pointer it keeps.
+- **SDL's drawing is held to numbers it can draw.** Its software renderer and its functions for
+  surfaces turn a float or a sum into C's `int` without asking whether it fits, and read and
+  write outside of their memory where it does not. So nothing is drawn that is a NaN or more
+  than a million pixels away, sizes, scales and corners of that kind are errors, and rows, parts
+  and pixels are measured before SDL sees them. A surface is never empty, and one of a
+  palette's colours always has a palette.
 - **Properties have types**: `set_number`, `get_string`, `type_of`. A pointer is neither given
   nor taken. A `Properties` the program made is freed with it. SDL's own, such as
   `window.properties()`, are written only under names that are not SDL's, since some are
   addresses it trusts.
 - **Events are one union**, `sdl::Event`, of structs of this module, with times in
   nanoseconds and floats where SDL 3 has them. An event with no struct here is an
-  `OtherEvent` with SDL's number for it, as a pen's are.
+  `OtherEvent` with SDL's number for it.
 - **SDL's enums are the binding's own**, written from the headers by
   [`tools/gen_enums.py`](tools/gen_enums.py) into [`src/enums.dz`](src/enums.dz) and held to
   SDL's values by `dz test`: `sdl::Scancode`, `sdl::GamepadButton`, with `name()`,
@@ -140,20 +175,21 @@ reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is lef
 - **A point is `std`'s vector**: `SDL_FPoint` is a `Vec2` and `SDL_Point` a `Vec2i`. A
   rectangle is the binding's own, `sdl::Rect` and `sdl::FRect`.
 - **A pointer and a count are a slice**, measured before SDL sees it: a cursor's bits, a
-  channel map, the samples of each channel.
+  channel map, the samples of each channel, a texture's rows.
 - **OpenGL's functions** come from a loader: `sdl::gl_load(gl::gladLoadGL)`. The binding vouches
   that SDL finds them, not for what is done with them: OpenGL's own C is as safe as its
   binding.
 
 **What is not bound** says so beside what is, in a `// Not bound:` comment naming each C
 function and why, and [`src/not_bound.dz`](src/not_bound.dz) lists the headers left out whole.
-Surfaces, the 2D renderer and textures, touch devices, pens, sensors, cameras and file dialogs
-are for 0.2.0, and the GPU API for 0.3.0.
+The GPU API is for 0.3.0. Cameras, sensors and pens are written from SDL's source, and tested
+as far as a machine without one goes: no real one has been tried yet.
 
 ## Working on it
 
 `dz test` runs the tests, which need no screen, sound card or pad: SDL's `dummy` drivers, its
-virtual gamepad, a WAV in memory, and every enum held to SDL's value. The one test of an
+virtual gamepad, its software renderer, a WAV in memory, a file dialog of the tests' own on
+Linux, and every enum held to SDL's value. The one test of an
 OpenGL context uses SDL's `offscreen` driver, and passes without testing where the machine
 has no EGL.
 

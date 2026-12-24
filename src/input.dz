@@ -5,8 +5,6 @@
 // owns; `keyboard_focus` and `mouse_focus` give its `id`.
 // Not bound: `SDL_GetCursor`, `SDL_GetDefaultCursor`: each lends a cursor SDL owns;
 // `set_default_cursor` shows the default.
-// Not bound: `SDL_CreateColorCursor`, `SDL_CreateAnimatedCursor`: each takes an
-// `SDL_Surface`, bound in 0.2.
 // Not bound: `SDL_SetScancodeName`: SDL keeps the text it is given, and reads it for as long
 // as it runs.
 // Not bound: `SDL_SetRelativeMouseTransform`: SDL calls the transform for every motion the
@@ -289,11 +287,20 @@ pub fn cursor_visible() -> bool {
     return native::SDL_CursorVisible()
 }
 
+/// The library's `SDL_CursorFrameInfo`: a picture of `Cursor::animated`.
+pub view struct CursorFrame {
+    pub surface: &Surface
+    /// Milliseconds.
+    pub duration: u32
+}
+
 /// A mouse cursor, destroyed when it goes out of scope. One shown when it is destroyed gives
 /// way to the default.
 pub struct Cursor {
     pub(module) m:      own ^mut native::SDL_Cursor
     pub(module) m_made: u64
+    /// What it goes with: `.VIDEO`, or `.ANIMATED_CURSOR`.
+    pub(module) m_part: Part
 
     /// Create a system cursor.
     ///
@@ -322,13 +329,54 @@ pub struct Cursor {
         return cursor(native::SDL_CreateCursor(data.ptr, mask.ptr, w, h, hot_x, hot_y), "SDL_CreateCursor")
     }
 
+    /// Create a color cursor.
+    ///
+    /// The library's `SDL_CreateColorCursor`: `SDL_Cursor *SDL_CreateColorCursor(SDL_Surface *surface, int hot_x, int hot_y)`.
+    /// A cursor of the surface's picture, its point at `hot_x`, `hot_y`, unless the surface
+    /// says another in `PROP_SURFACE_HOTSPOT_X_NUMBER`. Its alternate images are for displays
+    /// of high density.
+    #[main_thread]
+    pub fn from_surface(surface: &Surface, hot_x: i32, hot_y: i32) !-> Cursor {
+        surface.check()
+        return cursor(native::SDL_CreateColorCursor(surface.m, hot_x, hot_y), "SDL_CreateColorCursor")
+    }
+
+    /// Create an animated color cursor.
+    ///
+    /// The library's `SDL_CreateAnimatedCursor`: `SDL_Cursor *SDL_CreateAnimatedCursor(SDL_CursorFrameInfo *frames, int frame_count, int hot_x, int hot_y)`.
+    /// Each frame's surface shown for its milliseconds, over and over; 0 for a last frame
+    /// that stays. All are of one size.
+    #[main_thread]
+    pub fn animated(frames: &[]CursorFrame, hot_x: i32, hot_y: i32) !-> Cursor {
+        let mut c = List<native::SDL_CursorFrameInfo>()
+        for i in 0..frames.len {
+            frames[i].surface.check()
+            // SDL copies the pictures during the call, for which `frames` lends them.
+            c.push(unsafe {
+                native::SDL_CursorFrameInfo{ surface: frames[i].surface.m, duration: frames[i].duration }
+            })
+        }
+        if c.len() == 0 {
+            return error("SDL_CreateAnimatedCursor: no frames")
+        }
+        let p = native::SDL_CreateAnimatedCursor(&mut c[0], count_of(c.len()), hot_x, hot_y)
+        let mut made = cursor(p, "SDL_CreateAnimatedCursor") or return
+        made.m_part = .ANIMATED_CURSOR
+        made.m_made = era(.ANIMATED_CURSOR)
+        // Nothing points into the list.
+        unsafe {
+            ANIMATED.push(p)
+        }
+        return made
+    }
+
     /// Set the active cursor.
     ///
     /// The library's `SDL_SetCursor`: `bool SDL_SetCursor(SDL_Cursor *cursor)`.
     /// Shown, until another is, or until it is destroyed.
     #[main_thread]
     pub fn set(&self) !-> void {
-        must_live(.VIDEO, m_made, "cursor")
+        must_live(m_part, m_made, "cursor")
         // SDL keeps the cursor it shows, and `SDL_DestroyCursor` shows the default in its
         // place before it frees it: nothing reaches it after.
         let ok = unsafe {
@@ -346,7 +394,10 @@ impl Drop for Cursor {
     /// The library's `SDL_DestroyCursor`: `void SDL_DestroyCursor(SDL_Cursor *cursor)`.
     #[main_thread]
     fn drop(&mut self) {
-        if alive(.VIDEO, m_made) {
+        if alive(m_part, m_made) {
+            if m_part == .ANIMATED_CURSOR {
+                forget_animated(m)
+            }
             native::SDL_DestroyCursor(m)
         }
     }
@@ -359,7 +410,39 @@ fn cursor(p: ^mut native::SDL_Cursor, what: &str) !-> Cursor {
     }
     // A cursor SDL made is the caller's to destroy.
     return unsafe {
-        Cursor{ m: p, m_made: era(.VIDEO) }
+        Cursor{ m: p, m_made: era(.VIDEO), m_part: .VIDEO }
+    }
+}
+
+/// The animated cursors that handles have.
+static ANIMATED: List<^mut native::SDL_Cursor> = List<^mut native::SDL_Cursor>()
+
+/// Takes one off the list, which its handle destroys.
+#[main_thread]
+fn forget_animated(p: ^mut native::SDL_Cursor) {
+    for i in 0..ANIMATED.len() {
+        // Two addresses compared, and nothing read; and nothing points into the list.
+        unsafe {
+            let q: ^mut native::SDL_Cursor = ANIMATED[i]
+            if q == p {
+                ANIMATED.remove_at(i)
+                return
+            }
+        }
+    }
+}
+
+/// Destroys them, before SDL's video stops. SDL would do it, but not every driver has animated
+/// cursors: for those SDL makes one of plain ones, and frees some of those twice as it stops
+/// (3.4.18's `SDL_QuitMouse`).
+#[main_thread]
+pub(module) fn end_animated_cursors() {
+    // Each is still SDL's, and no handle uses it after: a new era starts for them.
+    unsafe {
+        for p in ANIMATED {
+            native::SDL_DestroyCursor(p)
+        }
+        ANIMATED.clear()
     }
 }
 
@@ -370,4 +453,90 @@ pub fn set_default_cursor() {
     unsafe {
         native::SDL_SetCursor(native::SDL_GetDefaultCursor())
     }
+}
+
+// --- Fingers and pens
+//
+// A finger comes as `TouchFingerEvent`, a pen as `PenMotionEvent` and its kind; each moves the
+// mouse too, unless `HINT_TOUCH_MOUSE_EVENTS` or `HINT_PEN_MOUSE_EVENTS` says not to.
+
+/// The library's `SDL_Finger`: where a finger is.
+pub struct Finger {
+    pub id: u64
+    /// 0 to 1, across the device.
+    pub x: f32
+    /// 0 to 1, down it.
+    pub y:        f32
+    pub pressure: f32
+}
+
+/// Get a list of registered touch devices.
+///
+/// The library's `SDL_GetTouchDevices`: `unsigned long long *SDL_GetTouchDevices(int *count)`.
+/// Some systems tell of one once it is touched.
+#[main_thread]
+pub fn get_touch_devices() -> List<u64> {
+    let mut out = List<u64>()
+    let mut n: i32 = 0
+    let p = native::SDL_GetTouchDevices(&mut n)
+    if p == null {
+        return out
+    }
+    for i in 0..n as usize {
+        // SDL says how many there are.
+        out.push(unsafe {
+            p[i]
+        })
+    }
+    free_list(p)
+    return out
+}
+
+/// Get the touch device name as reported from the driver.
+///
+/// The library's `SDL_GetTouchDeviceName`: `const char *SDL_GetTouchDeviceName(unsigned long long touchID)`.
+/// Copied. `none` for an id that is gone.
+#[main_thread]
+pub fn get_touch_device_name(id: u64) -> String? {
+    return text_or_none(native::SDL_GetTouchDeviceName(id))
+}
+
+/// Get the type of the given touch device.
+///
+/// The library's `SDL_GetTouchDeviceType`: `SDL_TouchDeviceType SDL_GetTouchDeviceType(unsigned long long touchID)`.
+#[main_thread]
+pub fn get_touch_device_type(id: u64) -> TouchDeviceType {
+    return TouchDeviceType::from_value(native::SDL_GetTouchDeviceType(id) as i64) or .INVALID
+}
+
+/// Get a list of active fingers for a given touch device.
+///
+/// The library's `SDL_GetTouchFingers`: `SDL_Finger **SDL_GetTouchFingers(unsigned long long touchID, int *count)`.
+/// Those that touch it now.
+#[main_thread]
+pub fn get_touch_fingers(id: u64) -> List<Finger> {
+    let mut out = List<Finger>()
+    let mut n: i32 = 0
+    let p = native::SDL_GetTouchFingers(id, &mut n)
+    if p == null {
+        return out
+    }
+    for i in 0..n as usize {
+        // SDL says how many there are, all in the one block that is freed below.
+        let f = unsafe {
+            p[i][0]
+        }
+        out.push(Finger{ id: f.id, x: f.x, y: f.y, pressure: f.pressure })
+    }
+    free_list(p)
+    return out
+}
+
+/// Get the device type of the given pen.
+///
+/// The library's `SDL_GetPenDeviceType`: `SDL_PenDeviceType SDL_GetPenDeviceType(unsigned int instance_id)`.
+/// Whether the pen of an event touches the display; the event says too.
+#[main_thread]
+pub fn get_pen_device_type(id: u32) -> PenDeviceType {
+    return PenDeviceType::from_value(native::SDL_GetPenDeviceType(id) as i64) or .INVALID
 }

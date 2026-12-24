@@ -16,7 +16,7 @@
 // Not bound: `SDL_PeepEvents`, `SDL_FlushEvent`: the queue is read by `poll_event` and emptied
 // by `flush_events`.
 // Not bound: `SDL_PushEvent`, `SDL_RegisterEvents`: a program's own events are its own data,
-// in its own queue.
+// in its own queue. (A `FileDialog`'s answer comes through SDL's: see `dialog.dz`.)
 // Not bound: `SDL_SetEventFilter`, `SDL_GetEventFilter`, `SDL_AddEventWatch`,
 // `SDL_RemoveEventWatch`, `SDL_FilterEvents`: SDL calls a filter on whatever thread sent the
 // event, with a pointer it keeps.
@@ -368,6 +368,127 @@ pub struct AudioDeviceEvent {
     pub recording: bool
 }
 
+/// What happened to a camera.
+pub enum CameraDeviceKind {
+    /// `Camera::open(which)` opens it.
+    ADDED
+    REMOVED
+    /// The user lets the program see it: its frames come now.
+    APPROVED
+    DENIED
+}
+
+/// The library's `SDL_CameraDeviceEvent`.
+pub struct CameraDeviceEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    pub kind:      CameraDeviceKind
+}
+
+/// The library's `SDL_SensorEvent`, of an open `Sensor`.
+pub struct SensorEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub which:     u32
+    /// As `Sensor::data`, its first six.
+    pub data: [6]f32
+    /// The sensor's own clock, in nanoseconds.
+    pub sensor_timestamp: u64
+}
+
+/// What happened to a `Renderer`.
+pub enum RenderEventKind {
+    /// What `.TARGET` textures held is gone: draw them again.
+    TARGETS_RESET
+    /// What every texture held is gone: make them again.
+    DEVICE_RESET
+    /// The GPU is gone, and it did not come back: make the renderer again.
+    DEVICE_LOST
+}
+
+/// The library's `SDL_RenderEvent`.
+pub struct RenderEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    /// The renderer's.
+    pub window_id: u32
+    pub kind:      RenderEventKind
+}
+
+/// The library's `SDL_PenProximityEvent`: a pen near enough to be seen, or away. A pen is
+/// known by `which` between the two.
+pub struct PenProximityEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp:   u64
+    pub window_id:   u32
+    pub which:       u32
+    pub pen_state:   PenInputFlags
+    pub device_type: PenDeviceType
+    /// Whether it came, or went.
+    pub near: bool
+}
+
+/// The library's `SDL_PenMotionEvent`. A pen moves without touching too: `pen_state` has
+/// `.DOWN` when it draws.
+pub struct PenMotionEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    pub pen_state: PenInputFlags
+    /// In the window, as the mouse is.
+    pub x:           f32
+    pub y:           f32
+    pub device_type: PenDeviceType
+}
+
+/// The library's `SDL_PenTouchEvent`: a pen put down, or lifted.
+pub struct PenTouchEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    pub pen_state: PenInputFlags
+    pub x:         f32
+    pub y:         f32
+    /// Its other end.
+    pub eraser:      bool
+    pub down:        bool
+    pub device_type: PenDeviceType
+}
+
+/// The library's `SDL_PenButtonEvent`.
+pub struct PenButtonEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    pub pen_state: PenInputFlags
+    pub x:         f32
+    pub y:         f32
+    /// The first is 1.
+    pub button:      u8
+    pub down:        bool
+    pub device_type: PenDeviceType
+}
+
+/// The library's `SDL_PenAxisEvent`: how hard it presses, how far it leans.
+pub struct PenAxisEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    pub window_id: u32
+    pub which:     u32
+    pub pen_state: PenInputFlags
+    pub x:         f32
+    pub y:         f32
+    pub axis:      PenAxis
+    /// `.PRESSURE` from 0 to 1, a tilt in degrees from -90 to 90, `.ROTATION` from -180 to
+    /// 179.9.
+    pub value:       f32
+    pub device_type: PenDeviceType
+}
+
 /// The library's `SDL_TouchFingerEvent`.
 pub struct TouchFingerEvent {
     /// Nanoseconds on `get_ticks_ns`'s clock.
@@ -478,6 +599,15 @@ pub union Event {
     AudioDeviceEvent
     TouchFingerEvent
     PinchEvent
+    PenProximityEvent
+    PenMotionEvent
+    PenTouchEvent
+    PenButtonEvent
+    PenAxisEvent
+    SensorEvent
+    CameraDeviceEvent
+    RenderEvent
+    FileDialogEvent
     ClipboardUpdateEvent
     DropEvent
     OtherEvent
@@ -735,8 +865,106 @@ fn event_from_c(e: &native::SDL_Event, list: &List<String>) -> Event {
             return .DisplayEvent{ timestamp: ts, display: m.displayID, event: id, data1: m.data1, data2: m.data2 }
         }
         let other = Event::OtherEvent{ timestamp: ts, event_type: e.type }
+        if is_dialog_event(e.type) {
+            return .FileDialogEvent{ timestamp: ts, which: e.user.code as u32 }
+        }
         let t = EventType::from_value(e.type as i64) or return other
         switch t {
+            case PEN_PROXIMITY_IN, PEN_PROXIMITY_OUT {
+                let m = e.pproximity
+                return .PenProximityEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    pen_state: m.pen_state as PenInputFlags,
+                    device_type: PenDeviceType::from_value(m.device_type as i64) or .UNKNOWN,
+                    near: t == .PEN_PROXIMITY_IN,
+                }
+            }
+            case PEN_MOTION {
+                let m = e.pmotion
+                return .PenMotionEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    pen_state: m.pen_state as PenInputFlags,
+                    x: m.x,
+                    y: m.y,
+                    device_type: PenDeviceType::from_value(m.device_type as i64) or .UNKNOWN,
+                }
+            }
+            case PEN_DOWN, PEN_UP {
+                let m = e.ptouch
+                return .PenTouchEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    pen_state: m.pen_state as PenInputFlags,
+                    x: m.x,
+                    y: m.y,
+                    eraser: m.eraser,
+                    down: m.down,
+                    device_type: PenDeviceType::from_value(m.device_type as i64) or .UNKNOWN,
+                }
+            }
+            case PEN_BUTTON_DOWN, PEN_BUTTON_UP {
+                let m = e.pbutton
+                return .PenButtonEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    pen_state: m.pen_state as PenInputFlags,
+                    x: m.x,
+                    y: m.y,
+                    button: m.button,
+                    down: m.down,
+                    device_type: PenDeviceType::from_value(m.device_type as i64) or .UNKNOWN,
+                }
+            }
+            case PEN_AXIS {
+                let m = e.paxis
+                return .PenAxisEvent{
+                    timestamp: ts,
+                    window_id: m.windowID,
+                    which: m.which,
+                    pen_state: m.pen_state as PenInputFlags,
+                    x: m.x,
+                    y: m.y,
+                    axis: PenAxis::from_value(m.axis as i64) or return other,
+                    value: m.value,
+                    device_type: PenDeviceType::from_value(m.device_type as i64) or .UNKNOWN,
+                }
+            }
+            case SENSOR_UPDATE {
+                let m = e.sensor
+                return .SensorEvent{
+                    timestamp: ts,
+                    which: m.which,
+                    data: [m.data[0], m.data[1], m.data[2], m.data[3], m.data[4], m.data[5]],
+                    sensor_timestamp: m.sensor_timestamp,
+                }
+            }
+            case CAMERA_DEVICE_ADDED {
+                return .CameraDeviceEvent{ timestamp: ts, which: e.cdevice.which, kind: .ADDED }
+            }
+            case CAMERA_DEVICE_REMOVED {
+                return .CameraDeviceEvent{ timestamp: ts, which: e.cdevice.which, kind: .REMOVED }
+            }
+            case CAMERA_DEVICE_APPROVED {
+                return .CameraDeviceEvent{ timestamp: ts, which: e.cdevice.which, kind: .APPROVED }
+            }
+            case CAMERA_DEVICE_DENIED {
+                return .CameraDeviceEvent{ timestamp: ts, which: e.cdevice.which, kind: .DENIED }
+            }
+            case RENDER_TARGETS_RESET {
+                return .RenderEvent{ timestamp: ts, window_id: e.render.windowID, kind: .TARGETS_RESET }
+            }
+            case RENDER_DEVICE_RESET {
+                return .RenderEvent{ timestamp: ts, window_id: e.render.windowID, kind: .DEVICE_RESET }
+            }
+            case RENDER_DEVICE_LOST {
+                return .RenderEvent{ timestamp: ts, window_id: e.render.windowID, kind: .DEVICE_LOST }
+            }
             case QUIT {
                 return .QuitEvent{ timestamp: ts }
             }

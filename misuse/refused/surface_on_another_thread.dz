@@ -1,0 +1,16 @@
+// error[DZ0531]
+#[main_thread]
+fn use_there(_x: sdl::Surface) {}
+
+#[main_thread]
+fn run() !-> void {
+    let x = sdl::Surface::create(8, 8, .ABGR8888) or return
+    let mut t = spawn(use_there, x)
+    t.join()
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

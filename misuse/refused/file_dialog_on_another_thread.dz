@@ -1,0 +1,16 @@
+// error[DZ0531]
+#[main_thread]
+fn use_there(_x: sdl::FileDialog) {}
+
+#[main_thread]
+fn run() !-> void {
+    let x = sdl::show_open_file_dialog(none, &[], none, false) or return
+    let mut t = spawn(use_there, x)
+    t.join()
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

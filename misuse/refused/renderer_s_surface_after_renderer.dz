@@ -1,0 +1,18 @@
+// error[DZ0413]
+fn end(_x: sdl::Renderer) {}
+
+#[main_thread]
+fn run() !-> void {
+    let mut s = sdl::Surface::create(8, 8, .ABGR8888) or return
+
+    let r = sdl::Renderer::software(s) or return
+    let drawn = r.surface() or return
+    end(r)
+    println!("{}", drawn.w())
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

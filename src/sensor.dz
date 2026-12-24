@@ -1,0 +1,155 @@
+// Sensors of the machine itself, a phone's accelerometer and gyroscope. A gamepad's are
+// `Gamepad::sensor_data` and `GamepadSensorEvent`.
+//
+// Not bound: `SDL_GetSensorFromID`: it lends a sensor another handle owns.
+
+/// Get a list of currently connected sensors.
+///
+/// The library's `SDL_GetSensors`: `unsigned int *SDL_GetSensors(int *count)`.
+/// The ids `Sensor::open` takes.
+#[main_thread]
+pub fn get_sensors() -> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetSensors(&mut n)
+    return take_ids(p, n)
+}
+
+/// Get the implementation dependent name of a sensor.
+///
+/// The library's `SDL_GetSensorNameForID`: `const char *SDL_GetSensorNameForID(unsigned int instance_id)`.
+/// Copied. `none` for an id that is gone.
+#[main_thread]
+pub fn get_sensor_name_for_id(id: u32) -> String? {
+    return text_or_none(native::SDL_GetSensorNameForID(id))
+}
+
+/// Get the type of a sensor.
+///
+/// The library's `SDL_GetSensorTypeForID`: `SDL_SensorType SDL_GetSensorTypeForID(unsigned int instance_id)`.
+/// `.INVALID` for an id that is gone.
+#[main_thread]
+pub fn get_sensor_type_for_id(id: u32) -> SensorType {
+    return SensorType::from_value(native::SDL_GetSensorTypeForID(id) as i64) or .UNKNOWN
+}
+
+/// Get the platform dependent type of a sensor.
+///
+/// The library's `SDL_GetSensorNonPortableTypeForID`: `int SDL_GetSensorNonPortableTypeForID(unsigned int instance_id)`.
+/// The system's own number for its kind, -1 for an id that is gone.
+#[main_thread]
+pub fn get_sensor_non_portable_type_for_id(id: u32) -> i32 {
+    return native::SDL_GetSensorNonPortableTypeForID(id)
+}
+
+/// Update the current state of the open sensors.
+///
+/// The library's `SDL_UpdateSensors`: `void SDL_UpdateSensors(void)`.
+/// `poll_event` does this; a program that reads sensors without it calls this once a frame.
+#[main_thread]
+pub fn update_sensors() {
+    native::SDL_UpdateSensors()
+}
+
+/// An open sensor, closed when it goes out of scope.
+pub struct Sensor {
+    pub(module) m:      own ^mut native::SDL_Sensor
+    pub(module) m_made: u64
+
+    /// Open a sensor for use.
+    ///
+    /// The library's `SDL_OpenSensor`: `SDL_Sensor *SDL_OpenSensor(unsigned int instance_id)`.
+    /// `id` is one of `get_sensors`. Opened twice it is one device: it closes when the last
+    /// handle is dropped. Needs `.SENSOR` of `init`.
+    #[main_thread]
+    pub fn open(id: u32) !-> Sensor {
+        let p = native::SDL_OpenSensor(id)
+        if p == null {
+            return error("SDL_OpenSensor: {}", get_error())
+        }
+        // What the caller opened is the caller's to close.
+        return unsafe {
+            Sensor{ m: p, m_made: era(.SENSOR) }
+        }
+    }
+
+    /// SDL's sensor, which it still has: every call to SDL about one goes through here.
+    #[main_thread]
+    fn live(&self) -> ^mut native::SDL_Sensor in self {
+        must_live(.SENSOR, m_made, "sensor")
+        // This handle's until it is dropped.
+        return unsafe {
+            m as ^mut native::SDL_Sensor
+        }
+    }
+
+    /// Get the instance ID of a sensor.
+    ///
+    /// The library's `SDL_GetSensorID`: `unsigned int SDL_GetSensorID(SDL_Sensor *sensor)`.
+    /// What events name it by.
+    #[main_thread]
+    pub fn id(&self) -> u32 {
+        return native::SDL_GetSensorID(self.live())
+    }
+
+    /// Get the properties associated with a sensor.
+    ///
+    /// The library's `SDL_GetSensorProperties`: `unsigned int SDL_GetSensorProperties(SDL_Sensor *sensor)`.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetSensorProperties(self.live()))
+    }
+
+    /// Get the implementation dependent name of a sensor.
+    ///
+    /// The library's `SDL_GetSensorName`: `const char *SDL_GetSensorName(SDL_Sensor *sensor)`.
+    /// Copied.
+    #[main_thread]
+    pub fn name(&self) -> String {
+        return text_of(native::SDL_GetSensorName(self.live()))
+    }
+
+    /// Get the type of a sensor.
+    ///
+    /// The library's `SDL_GetSensorType`: `SDL_SensorType SDL_GetSensorType(SDL_Sensor *sensor)`.
+    #[main_thread]
+    pub fn sensor_type(&self) -> SensorType {
+        return SensorType::from_value(native::SDL_GetSensorType(self.live()) as i64) or .UNKNOWN
+    }
+
+    /// Get the platform dependent type of a sensor.
+    ///
+    /// The library's `SDL_GetSensorNonPortableType`: `int SDL_GetSensorNonPortableType(SDL_Sensor *sensor)`.
+    /// The system's own number for its kind.
+    #[main_thread]
+    pub fn non_portable_type(&self) -> i32 {
+        return native::SDL_GetSensorNonPortableType(self.live())
+    }
+
+    /// Get the current state of an opened sensor.
+    ///
+    /// The library's `SDL_GetSensorData`: `bool SDL_GetSensorData(SDL_Sensor *sensor, float *data, int num_values)`.
+    /// The last numbers it gave, into `into`, which SDL has 16 of at most: an accelerometer's
+    /// metres a second squared, gravity counted in, or a gyroscope's radians a second, about
+    /// x, y and z.
+    #[main_thread]
+    pub fn data(&self, into: &mut []f32) !-> void {
+        if into.len == 0 {
+            return
+        }
+        if !native::SDL_GetSensorData(self.live(), into.ptr, count_of(into.len)) {
+            return error("SDL_GetSensorData: {}", get_error())
+        }
+    }
+}
+
+impl Drop for Sensor {
+    /// Close a sensor previously opened with SDL_OpenSensor().
+    ///
+    /// The library's `SDL_CloseSensor`: `void SDL_CloseSensor(SDL_Sensor *sensor)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.SENSOR, m_made) {
+            native::SDL_CloseSensor(m)
+        }
+    }
+}

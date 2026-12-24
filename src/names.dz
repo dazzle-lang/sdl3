@@ -239,6 +239,120 @@ pub const PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER: &cstr = "SDL.textinput.androi
 /// SDL's property `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN`.
 pub const PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN: &cstr = "SDL.audiostream.auto_cleanup"
 
+/// SDL's property `SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT`.
+pub const PROP_SURFACE_SDR_WHITE_POINT_FLOAT: &cstr = "SDL.surface.SDR_white_point"
+
+/// SDL's property `SDL_PROP_SURFACE_HDR_HEADROOM_FLOAT`.
+pub const PROP_SURFACE_HDR_HEADROOM_FLOAT: &cstr = "SDL.surface.HDR_headroom"
+
+/// SDL's property `SDL_PROP_SURFACE_TONEMAP_OPERATOR_STRING`.
+pub const PROP_SURFACE_TONEMAP_OPERATOR_STRING: &cstr = "SDL.surface.tonemap"
+
+/// SDL's property `SDL_PROP_SURFACE_HOTSPOT_X_NUMBER`.
+pub const PROP_SURFACE_HOTSPOT_X_NUMBER: &cstr = "SDL.surface.hotspot.x"
+
+/// SDL's property `SDL_PROP_SURFACE_HOTSPOT_Y_NUMBER`.
+pub const PROP_SURFACE_HOTSPOT_Y_NUMBER: &cstr = "SDL.surface.hotspot.y"
+
+/// SDL's property `SDL_PROP_SURFACE_ROTATION_FLOAT`.
+pub const PROP_SURFACE_ROTATION_FLOAT: &cstr = "SDL.surface.rotation"
+
+/// SDL's property `SDL_PROP_RENDERER_NAME_STRING`.
+pub const PROP_RENDERER_NAME_STRING: &cstr = "SDL.renderer.name"
+
+/// SDL's property `SDL_PROP_RENDERER_VSYNC_NUMBER`.
+pub const PROP_RENDERER_VSYNC_NUMBER: &cstr = "SDL.renderer.vsync"
+
+/// SDL's property `SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER`.
+pub const PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER: &cstr = "SDL.renderer.max_texture_size"
+
+/// SDL's property `SDL_PROP_RENDERER_TEXTURE_WRAPPING_BOOLEAN`.
+pub const PROP_RENDERER_TEXTURE_WRAPPING_BOOLEAN: &cstr = "SDL.renderer.texture_wrapping"
+
+/// SDL's property `SDL_PROP_RENDERER_OUTPUT_COLORSPACE_NUMBER`.
+pub const PROP_RENDERER_OUTPUT_COLORSPACE_NUMBER: &cstr = "SDL.renderer.output_colorspace"
+
+/// SDL's property `SDL_PROP_RENDERER_HDR_ENABLED_BOOLEAN`.
+pub const PROP_RENDERER_HDR_ENABLED_BOOLEAN: &cstr = "SDL.renderer.HDR_enabled"
+
+/// SDL's property `SDL_PROP_RENDERER_SDR_WHITE_POINT_FLOAT`.
+pub const PROP_RENDERER_SDR_WHITE_POINT_FLOAT: &cstr = "SDL.renderer.SDR_white_point"
+
+/// SDL's property `SDL_PROP_RENDERER_HDR_HEADROOM_FLOAT`.
+pub const PROP_RENDERER_HDR_HEADROOM_FLOAT: &cstr = "SDL.renderer.HDR_headroom"
+
+/// SDL's property `SDL_PROP_RENDERER_VULKAN_SURFACE_NUMBER`.
+pub const PROP_RENDERER_VULKAN_SURFACE_NUMBER: &cstr = "SDL.renderer.vulkan.surface"
+
+/// SDL's property `SDL_PROP_RENDERER_VULKAN_GRAPHICS_QUEUE_FAMILY_INDEX_NUMBER`.
+pub const PROP_RENDERER_VULKAN_GRAPHICS_QUEUE_FAMILY_INDEX_NUMBER: &cstr = "SDL.renderer.vulkan.graphics_queue_family_index"
+
+/// SDL's property `SDL_PROP_RENDERER_VULKAN_PRESENT_QUEUE_FAMILY_INDEX_NUMBER`.
+pub const PROP_RENDERER_VULKAN_PRESENT_QUEUE_FAMILY_INDEX_NUMBER: &cstr = "SDL.renderer.vulkan.present_queue_family_index"
+
+/// SDL's property `SDL_PROP_RENDERER_VULKAN_SWAPCHAIN_IMAGE_COUNT_NUMBER`.
+pub const PROP_RENDERER_VULKAN_SWAPCHAIN_IMAGE_COUNT_NUMBER: &cstr = "SDL.renderer.vulkan.swapchain_image_count"
+
+/// SDL's property `SDL_PROP_TEXTURE_COLORSPACE_NUMBER`.
+pub const PROP_TEXTURE_COLORSPACE_NUMBER: &cstr = "SDL.texture.colorspace"
+
+/// SDL's property `SDL_PROP_TEXTURE_FORMAT_NUMBER`.
+pub const PROP_TEXTURE_FORMAT_NUMBER: &cstr = "SDL.texture.format"
+
+/// SDL's property `SDL_PROP_TEXTURE_ACCESS_NUMBER`.
+pub const PROP_TEXTURE_ACCESS_NUMBER: &cstr = "SDL.texture.access"
+
+/// SDL's property `SDL_PROP_TEXTURE_WIDTH_NUMBER`.
+pub const PROP_TEXTURE_WIDTH_NUMBER: &cstr = "SDL.texture.width"
+
+/// SDL's property `SDL_PROP_TEXTURE_HEIGHT_NUMBER`.
+pub const PROP_TEXTURE_HEIGHT_NUMBER: &cstr = "SDL.texture.height"
+
+/// SDL's property `SDL_PROP_TEXTURE_SDR_WHITE_POINT_FLOAT`.
+pub const PROP_TEXTURE_SDR_WHITE_POINT_FLOAT: &cstr = "SDL.texture.SDR_white_point"
+
+/// SDL's property `SDL_PROP_TEXTURE_HDR_HEADROOM_FLOAT`.
+pub const PROP_TEXTURE_HDR_HEADROOM_FLOAT: &cstr = "SDL.texture.HDR_headroom"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEXTURE_NUMBER`.
+pub const PROP_TEXTURE_OPENGL_TEXTURE_NUMBER: &cstr = "SDL.texture.opengl.texture"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEXTURE_UV_NUMBER`.
+pub const PROP_TEXTURE_OPENGL_TEXTURE_UV_NUMBER: &cstr = "SDL.texture.opengl.texture_uv"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEXTURE_U_NUMBER`.
+pub const PROP_TEXTURE_OPENGL_TEXTURE_U_NUMBER: &cstr = "SDL.texture.opengl.texture_u"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEXTURE_V_NUMBER`.
+pub const PROP_TEXTURE_OPENGL_TEXTURE_V_NUMBER: &cstr = "SDL.texture.opengl.texture_v"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEXTURE_TARGET_NUMBER`.
+pub const PROP_TEXTURE_OPENGL_TEXTURE_TARGET_NUMBER: &cstr = "SDL.texture.opengl.target"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEX_W_FLOAT`.
+pub const PROP_TEXTURE_OPENGL_TEX_W_FLOAT: &cstr = "SDL.texture.opengl.tex_w"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGL_TEX_H_FLOAT`.
+pub const PROP_TEXTURE_OPENGL_TEX_H_FLOAT: &cstr = "SDL.texture.opengl.tex_h"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_NUMBER`.
+pub const PROP_TEXTURE_OPENGLES2_TEXTURE_NUMBER: &cstr = "SDL.texture.opengles2.texture"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_UV_NUMBER`.
+pub const PROP_TEXTURE_OPENGLES2_TEXTURE_UV_NUMBER: &cstr = "SDL.texture.opengles2.texture_uv"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_U_NUMBER`.
+pub const PROP_TEXTURE_OPENGLES2_TEXTURE_U_NUMBER: &cstr = "SDL.texture.opengles2.texture_u"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_V_NUMBER`.
+pub const PROP_TEXTURE_OPENGLES2_TEXTURE_V_NUMBER: &cstr = "SDL.texture.opengles2.texture_v"
+
+/// SDL's property `SDL_PROP_TEXTURE_OPENGLES2_TEXTURE_TARGET_NUMBER`.
+pub const PROP_TEXTURE_OPENGLES2_TEXTURE_TARGET_NUMBER: &cstr = "SDL.texture.opengles2.target"
+
+/// SDL's property `SDL_PROP_TEXTURE_VULKAN_TEXTURE_NUMBER`.
+pub const PROP_TEXTURE_VULKAN_TEXTURE_NUMBER: &cstr = "SDL.texture.vulkan.texture"
+
 /// Specify the behavior of Alt+Tab while the keyboard is grabbed.
 pub const HINT_ALLOW_ALT_TAB_WHILE_GRABBED: &cstr = "SDL_ALLOW_ALT_TAB_WHILE_GRABBED"
 

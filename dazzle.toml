@@ -1,12 +1,12 @@
 [module]
 name    = "sdl3"
-version = "0.1.0"
+version = "0.2.0"
 dazzle  = "0.5"
 sources = ["src/**/*.dz"]
 
 # SDL 3.4's binding (spec §15.2), first written by `dz bind` from the header (D-0173).
 # Programs depend on it, `sdl = { git = "https://github.com/dazzle-lang/sdl3", version =
-# "0.1.0" }`, and call `sdl::Window::create`; SDL itself is the private dependency `native`,
+# "0.2.0" }`, and call `sdl::Window::create`; SDL itself is the private dependency `native`,
 # reached only through this module. A program's own `dazzle.lock` pins the commits this
 # module and SDL are fetched at (spec §3.2).
 [dependencies]
@@ -49,17 +49,21 @@ import  = ["SDL3/SDL.h", "SDL3/SDL_main.h"]
 # Vouches for SDL: a call that takes a pointer reads or writes through it during the call
 # and keeps nothing, except these, which keep what they are given, each handed over in an
 # `unsafe` that says who keeps it alive.
-keeps       = ["SDL_SetCursor", "SDL_IOFromConstMem", "SDL_SetAudioStreamGetCallback"]
+keeps       = ["SDL_SetCursor", "SDL_IOFromConstMem", "SDL_SetAudioStreamGetCallback",
+               "SDL_CreateSoftwareRenderer", "SDL_SetPointerProperty", "SDL_ShowFileDialogWithProperties"]
 # What SDL allocates for the caller: text, lists, a WAV's samples.
 frees       = ["SDL_free"]
-# What touches nothing of SDL's that another thread could: the clock, sleep, plain memory,
-# and `SDL_PutAudioStreamData`, which takes the stream's lock, called by an audio callback
-# for the stream SDL called it for.
+# What touches nothing of SDL's that another thread could: the clock, sleep, plain memory, the
+# error, of which each thread has its own; `SDL_PushEvent`, which takes the queue's lock; and
+# `SDL_PutAudioStreamData`, which takes the stream's lock, called by an audio callback for the
+# stream SDL called it for.
 thread_safe = ["SDL_GetPerformanceCounter", "SDL_GetPerformanceFrequency", "SDL_Delay",
-               "SDL_DelayNS", "SDL_PutAudioStreamData", "SDL_HasRectIntersection",
+               "SDL_DelayNS", "SDL_GetError", "SDL_PushEvent", "SDL_PutAudioStreamData",
+               "SDL_HasRectIntersection",
                "SDL_GetRectIntersection", "SDL_GetRectUnion", "SDL_GetRectEnclosingPoints",
                "SDL_GetRectAndLineIntersection", "SDL_HasRectIntersectionFloat",
                "SDL_GetRectIntersectionFloat", "SDL_GetRectUnionFloat",
                "SDL_GetRectEnclosingPointsFloat", "SDL_GetRectAndLineIntersectionFloat"]
 # Text SDL keeps for as long as the program runs.
-static_text = ["SDL_GetPlatform", "SDL_GetRevision", "SDL_GetAudioFormatName"]
+static_text = ["SDL_GetPlatform", "SDL_GetRevision", "SDL_GetAudioFormatName",
+               "SDL_GetPixelFormatName"]

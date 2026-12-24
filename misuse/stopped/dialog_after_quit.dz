@@ -1,0 +1,17 @@
+// ends well
+// `quit` with the dialog still on the screen.
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_RENDER_DRIVER, "software")
+    sdl::init(.{ .VIDEO }) or return
+    let d = sdl::show_open_file_dialog(none, &[], none, false) or return
+    sdl::quit()
+    println!("{}", d.is_open())
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

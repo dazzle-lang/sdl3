@@ -1,0 +1,267 @@
+// Cameras: a device opened gives frames, each a `Surface` lent by the camera until it is given
+// back, which dropping the `CameraFrame` does.
+//
+// A camera cannot go before its frames: a frame is a view of its camera. Stopping SDL would
+// take their pixels too, so `quit` with a frame held stops the program.
+
+/// The library's `SDL_CameraSpec`: what a camera's frames are like.
+pub struct CameraSpec {
+    /// `.UNKNOWN` for whatever the camera likes best.
+    pub format:     PixelFormat = .UNKNOWN
+    pub colorspace: Colorspace = .UNKNOWN
+    pub width:      i32
+    pub height:     i32
+    /// Frames a second, `framerate_numerator / framerate_denominator`; 0 for any.
+    pub framerate_numerator:   i32 = 0
+    pub framerate_denominator: i32 = 0
+}
+
+fn camera_spec_to_c(v: CameraSpec) -> native::SDL_CameraSpec {
+    return native::SDL_CameraSpec{
+        format: pixel_format_to_c(v.format),
+        colorspace: colorspace_to_c(v.colorspace),
+        width: v.width,
+        height: v.height,
+        framerate_numerator: v.framerate_numerator,
+        framerate_denominator: v.framerate_denominator,
+    }
+}
+
+fn camera_spec_from_c(v: native::SDL_CameraSpec) -> CameraSpec {
+    return CameraSpec{
+        format: PixelFormat::from_value(v.format as i64) or .UNKNOWN,
+        colorspace: Colorspace::from_value(v.colorspace as i64) or .UNKNOWN,
+        width: v.width,
+        height: v.height,
+        framerate_numerator: v.framerate_numerator,
+        framerate_denominator: v.framerate_denominator,
+    }
+}
+
+/// Use this function to get the number of built-in camera drivers.
+///
+/// The library's `SDL_GetNumCameraDrivers`: `int SDL_GetNumCameraDrivers(void)`.
+#[main_thread]
+pub fn get_num_camera_drivers() -> i32 {
+    return native::SDL_GetNumCameraDrivers()
+}
+
+/// Use this function to get the name of a built in camera driver.
+///
+/// The library's `SDL_GetCameraDriver`: `const char *SDL_GetCameraDriver(int index)`.
+#[main_thread]
+pub fn get_camera_driver(index: i32) -> String? {
+    return text_or_none(native::SDL_GetCameraDriver(index))
+}
+
+/// Get the name of the current camera driver.
+///
+/// The library's `SDL_GetCurrentCameraDriver`: `const char *SDL_GetCurrentCameraDriver(void)`.
+/// `none` before `.CAMERA` is started.
+#[main_thread]
+pub fn get_current_camera_driver() -> String? {
+    return text_or_none(native::SDL_GetCurrentCameraDriver())
+}
+
+/// Get a list of currently connected camera devices.
+///
+/// The library's `SDL_GetCameras`: `unsigned int *SDL_GetCameras(int *count)`.
+/// The ids `Camera::open` takes.
+#[main_thread]
+pub fn get_cameras() -> List<u32> {
+    let mut n: i32 = 0
+    let p = native::SDL_GetCameras(&mut n)
+    return take_ids(p, n)
+}
+
+/// Get the list of native formats/sizes a camera supports.
+///
+/// The library's `SDL_GetCameraSupportedFormats`: `SDL_CameraSpec **SDL_GetCameraSupportedFormats(unsigned int instance_id, int *count)`.
+/// The best first. Empty for an id that is gone, or where the system does not say before the
+/// user has let the program see the camera.
+#[main_thread]
+pub fn get_camera_supported_formats(id: u32) -> List<CameraSpec> {
+    let mut out = List<CameraSpec>()
+    let mut n: i32 = 0
+    let p = native::SDL_GetCameraSupportedFormats(id, &mut n)
+    if p == null {
+        return out
+    }
+    for i in 0..n as usize {
+        // SDL says how many there are, all in the one block that is freed below.
+        out.push(camera_spec_from_c(unsafe {
+            p[i][0]
+        }))
+    }
+    free_list(p)
+    return out
+}
+
+/// Get the human-readable device name for a camera.
+///
+/// The library's `SDL_GetCameraName`: `const char *SDL_GetCameraName(unsigned int instance_id)`.
+/// Copied. `none` for an id that is gone.
+#[main_thread]
+pub fn get_camera_name(id: u32) -> String? {
+    return text_or_none(native::SDL_GetCameraName(id))
+}
+
+/// Get the position of the camera in relation to the system.
+///
+/// The library's `SDL_GetCameraPosition`: `SDL_CameraPosition SDL_GetCameraPosition(unsigned int instance_id)`.
+#[main_thread]
+pub fn get_camera_position(id: u32) -> CameraPosition {
+    return CameraPosition::from_value(native::SDL_GetCameraPosition(id) as i64) or .UNKNOWN
+}
+
+/// How many frames are held, of every camera: `quit` would free their pixels.
+static HELD: i64 = 0
+
+/// Stops the program if a camera's frame is held, whose pixels stopping `.CAMERA` would free.
+#[main_thread]
+pub(module) fn no_frame_held(what: &str) {
+    if HELD > 0 {
+        panic!("sdl: `{}` while a camera's frame is held", what)
+    }
+}
+
+/// An open camera, closed when it goes out of scope.
+pub struct Camera {
+    pub(module) m:      own ^mut native::SDL_Camera
+    pub(module) m_made: u64
+
+    /// Open a video recording device (a "camera").
+    ///
+    /// The library's `SDL_OpenCamera`: `SDL_Camera *SDL_OpenCamera(unsigned int instance_id, const SDL_CameraSpec *spec)`.
+    /// `id` is one of `get_cameras`, or an event's; `spec` what its frames should be, which SDL
+    /// converts them to, or `none` for what the camera likes best. Needs `.CAMERA` of `init`.
+    /// The user may be asked first: until then `permission` is `.PENDING`, and a
+    /// `CameraDeviceEvent` says how it went.
+    #[main_thread]
+    pub fn open(id: u32, spec: CameraSpec?) !-> Camera {
+        let mut p: ^mut native::SDL_Camera = null
+        if let s = spec {
+            let c = camera_spec_to_c(s)
+            p = native::SDL_OpenCamera(id, &c)
+        } else {
+            p = native::SDL_OpenCamera(id, null)
+        }
+        if p == null {
+            return error("SDL_OpenCamera: {}", get_error())
+        }
+        // What the caller opened is the caller's to close.
+        return unsafe {
+            Camera{ m: p, m_made: era(.CAMERA) }
+        }
+    }
+
+    /// SDL's camera, which it still has: every call to SDL about one goes through here.
+    #[main_thread]
+    fn live(&self) -> ^mut native::SDL_Camera in self {
+        must_live(.CAMERA, m_made, "camera")
+        // This handle's until it is dropped.
+        return unsafe {
+            m as ^mut native::SDL_Camera
+        }
+    }
+
+    /// Query if camera access has been approved by the user.
+    ///
+    /// The library's `SDL_GetCameraPermissionState`: `SDL_CameraPermissionState SDL_GetCameraPermissionState(SDL_Camera *camera)`.
+    #[main_thread]
+    pub fn permission(&self) -> CameraPermission {
+        return CameraPermission::from_value(native::SDL_GetCameraPermissionState(self.live()) as i64) or .PENDING
+    }
+
+    /// Get the instance ID of an opened camera.
+    ///
+    /// The library's `SDL_GetCameraID`: `unsigned int SDL_GetCameraID(SDL_Camera *camera)`.
+    /// What events name it by.
+    #[main_thread]
+    pub fn id(&self) -> u32 {
+        return native::SDL_GetCameraID(self.live())
+    }
+
+    /// Get the properties associated with an opened camera.
+    ///
+    /// The library's `SDL_GetCameraProperties`: `unsigned int SDL_GetCameraProperties(SDL_Camera *camera)`.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        return borrowed_properties(native::SDL_GetCameraProperties(self.live()))
+    }
+
+    /// Get the spec that a camera is using when generating images.
+    ///
+    /// The library's `SDL_GetCameraFormat`: `bool SDL_GetCameraFormat(SDL_Camera *camera, SDL_CameraSpec *spec)`.
+    /// What its frames are. SDL's error until the user has let the program see the camera.
+    #[main_thread]
+    pub fn format(&self) !-> CameraSpec {
+        let mut c = camera_spec_to_c(CameraSpec{ width: 0, height: 0 })
+        if !native::SDL_GetCameraFormat(self.live(), &mut c) {
+            return error("SDL_GetCameraFormat: {}", get_error())
+        }
+        return camera_spec_from_c(c)
+    }
+
+    /// Acquire a frame.
+    ///
+    /// The library's `SDL_AcquireCameraFrame`: `SDL_Surface *SDL_AcquireCameraFrame(SDL_Camera *camera, unsigned long long *timestampNS)`.
+    /// The next frame, or `none` when there is no new one, as before the user has let the
+    /// program see the camera. A camera has a few frames to give, so one kept long makes it
+    /// drop others.
+    #[main_thread]
+    pub fn acquire_frame(&self) -> CameraFrame? in self {
+        let mut at: u64 = 0
+        let p = native::SDL_AcquireCameraFrame(self.live(), &mut at)
+        if p == null {
+            return none
+        }
+        HELD += 1
+        // The camera's until the frame's drop gives it back, and the frame is a view of the
+        // camera, as the signature says.
+        return unsafe {
+            CameraFrame{ m_camera: &self, m: p, m_surface: lent_surface(p), timestamp: at }
+        }
+    }
+}
+
+impl Drop for Camera {
+    /// Use this function to shut down camera processing and close the camera device.
+    ///
+    /// The library's `SDL_CloseCamera`: `void SDL_CloseCamera(SDL_Camera *camera)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        if alive(.CAMERA, m_made) {
+            native::SDL_CloseCamera(m)
+        }
+    }
+}
+
+/// A picture a camera took, from `Camera::acquire_frame`, given back to the camera when it goes
+/// out of scope. To keep it, `surface().duplicate()` or `convert` it.
+pub view struct CameraFrame {
+    pub(module) m_camera:  &Camera
+    pub(module) m:         ^mut native::SDL_Surface
+    pub(module) m_surface: Surface
+    /// When it was taken, nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    tie @picture = m_surface
+
+    /// The picture, to read: `Renderer::create_texture_from_surface` and `Texture::update`
+    /// draw it. Its `PROP_SURFACE_ROTATION_FLOAT` is how far it has to be turned to be upright.
+    pub fn surface(&self) -> &Surface in self@picture {
+        return &m_surface
+    }
+}
+
+impl Drop for CameraFrame {
+    /// Release a frame of video acquired from a camera.
+    ///
+    /// The library's `SDL_ReleaseCameraFrame`: `void SDL_ReleaseCameraFrame(SDL_Camera *camera, SDL_Surface *frame)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // The camera is alive, as this is a view of it, and SDL too: see `no_frame_held`.
+        native::SDL_ReleaseCameraFrame(m_camera.m, m)
+        HELD -= 1
+    }
+}

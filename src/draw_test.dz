@@ -1,0 +1,747 @@
+// Pictures and drawing: surfaces, and the renderer in software, whose pixels a test can read,
+// into a surface and to a window of SDL's `dummy` driver.
+
+fn red() -> Color {
+    return Color{ r: 255, g: 0, b: 0 }
+}
+
+fn blue() -> Color {
+    return Color{ r: 0, g: 0, b: 255 }
+}
+
+#[main_thread]
+fn picture(w: i32, h: i32) -> Surface {
+    return Surface::create(w, h, .ABGR8888) or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// The pixel at `x`, `y`, red first.
+#[main_thread]
+fn at(s: &Surface, x: i32, y: i32) -> u32 {
+    let c = s.read_pixel(x, y) or { e ->
+        panic!("{}", e.message)
+    }
+    return c.r as u32 << 24 | c.g as u32 << 16 | c.b as u32 << 8 | c.a as u32
+}
+
+#[main_thread]
+fn renderer_into(w: i32, h: i32) -> Renderer {
+    return Renderer::software(picture(w, h)) or { e ->
+        panic!("{}", e.message)
+    }
+}
+
+/// The pixel the renderer has drawn at `x`, `y`.
+#[main_thread]
+fn drawn(r: &Renderer, x: i32, y: i32) -> u32 {
+    if let &s = r.surface() {
+        return at(s, x, y)
+    }
+    panic!("no surface")
+}
+
+// --- Pixels
+
+#[test]
+fn drawing_layouts_are_sdl_s() {
+    assert(sizeof(Color) == sizeof(native::SDL_Color) && sizeof(FColor) == sizeof(native::SDL_FColor))
+    assert(sizeof(Rect) == sizeof(native::SDL_Rect) && sizeof(FRect) == sizeof(native::SDL_FRect))
+    assert(sizeof(Vertex) == sizeof(native::SDL_Vertex) && alignof(Vertex) == alignof(native::SDL_Vertex))
+    let v: [1]Vertex = [Vertex{
+        position: Vec2{ x: 1.0, y: 2.0 },
+        color: FColor{ r: 3.0, g: 4.0, b: 5.0, a: 6.0 },
+        tex_coord: Vec2{ x: 7.0, y: 8.0 },
+    }]
+    let c = unsafe {
+        ((&v[..]).ptr as ^native::SDL_Vertex)[0]
+    }
+    assert(c.position.x == 1.0 && c.position.y == 2.0 && c.color.r == 3.0 && c.color.g == 4.0)
+    assert(c.color.b == 5.0 && c.color.a == 6.0 && c.tex_coord.x == 7.0 && c.tex_coord.y == 8.0)
+    let k: [1]Color = [Color{ r: 1, g: 2, b: 3, a: 4 }]
+    let kc = unsafe {
+        ((&k[..]).ptr as ^native::SDL_Color)[0]
+    }
+    assert(kc.r == 1 && kc.g == 2 && kc.b == 3 && kc.a == 4)
+    let r: [1]Rect = [Rect{ x: 1, y: 2, w: 3, h: 4 }]
+    let rc = unsafe {
+        ((&r[..]).ptr as ^native::SDL_Rect)[0]
+    }
+    assert(rc.x == 1 && rc.y == 2 && rc.w == 3 && rc.h == 4)
+    let f: [1]FRect = [FRect{ x: 1.0, y: 2.0, w: 3.0, h: 4.0 }]
+    let fc = unsafe {
+        ((&f[..]).ptr as ^native::SDL_FRect)[0]
+    }
+    assert(fc.x == 1.0 && fc.y == 2.0 && fc.w == 3.0 && fc.h == 4.0)
+}
+
+/// `PIXELFORMAT_RGBA32` and its kind are of the bytes in memory, in the order of the name.
+#[test]
+fn byte_order_formats_are_sdl_s() {
+    start(.{ .VIDEO })
+    let c = Color{ r: 1, g: 2, b: 3, a: 4 }
+    let formats = [PIXELFORMAT_RGBA32, PIXELFORMAT_ARGB32, PIXELFORMAT_BGRA32, PIXELFORMAT_ABGR32]
+    let bytes: [4][4]u8 = [[1, 2, 3, 4], [4, 1, 2, 3], [3, 2, 1, 4], [4, 3, 2, 1]]
+    for i in 0..4 {
+        let mut s = Surface::create(1, 1, formats[i]) or panic!("{}", get_error())
+        s.write_pixel(0, 0, c) or panic!("{}", get_error())
+        for j in 0..4 {
+            assert(s.pixels()[j] == bytes[i][j])
+        }
+    }
+    quit()
+}
+
+#[test]
+fn formats_say_what_they_are() {
+    start(.{ .VIDEO })
+    assert(get_pixel_format_name(.RGB565) == "SDL_PIXELFORMAT_RGB565")
+    let d = get_pixel_format_details(.RGB565) or panic!("{}", get_error())
+    assert(d.bits_per_pixel == 16 && d.bytes_per_pixel == 2)
+    let p = map_rgba(.RGB565, none, red())
+    assert(p == 0xF800)
+    let back = get_rgba(p, .RGB565, none)
+    assert(back.r == 255 && back.g == 0 && back.b == 0 && back.a == 255)
+    quit()
+}
+
+#[test]
+fn a_palette_outlives_its_first_handle() {
+    start(.{ .VIDEO })
+    let p = Palette::create(2) or panic!("{}", get_error())
+    assert(p.len() == 2)
+    p.set_colors(&[red(), blue()], 0)
+    let mut s = Surface::create(3, 3, .INDEX8) or panic!("{}", get_error())
+    s.set_palette(&p) or panic!("{}", get_error())
+    end(p)
+    let px = s.pixels_mut()
+    px[0] = 1
+    // A pixel the palette has no colour for.
+    px[1] = 200
+    assert(s.palette_colors().len() == 2)
+    assert(at(&s, 0, 0) == 0x0000FFFF)
+    let c = s.convert(.ABGR8888) or panic!("{}", get_error())
+    assert(at(&c, 0, 0) == 0x0000FFFF && at(&c, 2, 2) == 0xFF0000FF)
+    quit()
+}
+
+// --- Surfaces
+
+#[test]
+fn a_surface_is_made_filled_and_copied() {
+    start(.{ .VIDEO })
+    let mut s = picture(4, 3)
+    assert(s.w() == 4 && s.h() == 3 && s.format() == .ABGR8888 && s.pixels().len == s.pitch() as usize * 3)
+    s.fill_rect(none, s.map_rgba(red())) or panic!("{}", get_error())
+    s.fill_rect(Rect{ x: 1, y: 1, w: 1, h: 1 }, s.map_rgba(blue())) or panic!("{}", get_error())
+    assert(at(&s, 0, 0) == 0xFF0000FF && at(&s, 1, 1) == 0x0000FFFF)
+
+    let copy = s.duplicate() or panic!("{}", get_error())
+    s.clear(FColor{ r: 0.0, g: 0.0, b: 0.0, a: 0.0 }) or panic!("{}", get_error())
+    assert(at(&copy, 1, 1) == 0x0000FFFF && at(&s, 1, 1) == 0)
+
+    copy.blit(Rect{ x: 1, y: 1, w: 1, h: 1 }, &mut s, Vec2i{ x: 3, y: 2 }) or panic!("{}", get_error())
+    assert(at(&s, 3, 2) == 0x0000FFFF && at(&s, 0, 0) == 0)
+    let big = copy.scaled(8, 6, .NEAREST) or panic!("{}", get_error())
+    assert(big.w() == 8 && at(&big, 3, 3) == 0x0000FFFF)
+    let mut turned = copy.duplicate() or panic!("{}", get_error())
+    turned.flip(.HORIZONTAL) or panic!("{}", get_error())
+    assert(at(&turned, 2, 1) == 0x0000FFFF)
+    quit()
+}
+
+#[test]
+fn a_surface_from_pixels_has_its_own() {
+    start(.{ .VIDEO })
+    let mut bytes = List<u8>()
+    bytes.resize(2 * 12)
+    bytes[12 + 4] = 9
+    let s = Surface::from_pixels(2, 2, .ABGR8888, &bytes[..], 12) or panic!("{}", get_error())
+    end(bytes)
+    let c = s.read_pixel(1, 1) or panic!("{}", get_error())
+    assert(c.r == 9)
+    quit()
+}
+
+#[test]
+fn a_surface_goes_through_a_file() {
+    start(.{ .VIDEO })
+    let mut s = picture(5, 5)
+    s.fill_rect(none, s.map_rgba(red())) or panic!("{}", get_error())
+    let io = IoStream::memory() or panic!("{}", get_error())
+    s.save_png_io(&io) or panic!("{}", get_error())
+    let _ = io.seek(0, .SET) or panic!("{}", get_error())
+    let back = Surface::load_io(&io) or panic!("{}", get_error())
+    assert(back.w() == 5 && at(&back, 4, 4) == 0xFF0000FF)
+    end(io)
+    assert(no_picture())
+    quit()
+}
+
+#[main_thread]
+fn no_picture() -> bool {
+    let _ = Surface::load("/no/such/file.png") or return true
+    return false
+}
+
+#[test]
+fn a_surface_of_shared_colours_is_converted_first() {
+    start(.{ .VIDEO })
+    let mut s = Surface::create(5, 3, .YUY2) or panic!("{}", get_error())
+    assert(s.pixels().len >= 6 * 2 * 3 - 0)
+    assert(refuses_fill(&mut s))
+    let c = s.convert(.ABGR8888) or panic!("{}", get_error())
+    assert(c.w() == 5)
+    quit()
+}
+
+#[main_thread]
+fn refuses_fill(s: &mut Surface) -> bool {
+    s.fill_rect(none, 1) or return true
+    return false
+}
+
+/// `quit` frees the tables every surface points to: a surface is of no use after, but to read
+/// its pixels and to be dropped.
+#[test]
+fn a_surface_may_be_read_and_dropped_after_quit() {
+    start(.{ .VIDEO })
+    let mut s = picture(2, 2)
+    let p = Palette::create(4) or panic!("{}", get_error())
+    s.pixels_mut()[0] = 7
+    quit()
+    assert(s.pixels()[0] == 7)
+    end(p)
+    end(s)
+}
+
+#[test]
+fn surfaces_say_more_in_their_properties() {
+    start(.{ .VIDEO })
+    let s = picture(2, 2)
+    let p = s.properties()
+    p.set_number(PROP_SURFACE_HOTSPOT_X_NUMBER, 1) or panic!("{}", get_error())
+    assert(p.get_number(PROP_SURFACE_HOTSPOT_X_NUMBER) == 1)
+    quit()
+}
+
+// --- The renderer
+
+#[test]
+fn a_software_renderer_draws_into_its_surface() {
+    start(.{ .VIDEO })
+    let r = renderer_into(8, 8)
+    assert(r.name().as_str() == SOFTWARE_RENDERER)
+    r.set_draw_color(blue())
+    r.clear()
+    r.set_draw_color(red())
+    r.fill_rect(FRect{ x: 2.0, y: 2.0, w: 3.0, h: 2.0 })
+    r.point(7.0, 7.0)
+    r.line(0.0, 0.0, 0.0, 3.0)
+    r.rect(FRect{ x: 5.0, y: 5.0, w: 2.0, h: 2.0 })
+    r.points(&[Vec2{ x: 7.0, y: 0.0 }, Vec2{ x: 6.0, y: 0.0 }])
+    r.lines(&[Vec2{ x: 0.0, y: 7.0 }, Vec2{ x: 2.0, y: 7.0 }])
+    r.rects(&[FRect{ x: 0.0, y: 5.0, w: 1.0, h: 1.0 }])
+    r.fill_rects(&[])
+    assert(drawn(&r, 2, 2) == 0xFF0000FF && drawn(&r, 4, 3) == 0xFF0000FF && drawn(&r, 5, 2) == 0x0000FFFF)
+    assert(drawn(&r, 7, 7) == 0xFF0000FF && drawn(&r, 0, 2) == 0xFF0000FF && drawn(&r, 6, 0) == 0xFF0000FF)
+    assert(drawn(&r, 1, 7) == 0xFF0000FF && drawn(&r, 0, 5) == 0xFF0000FF && drawn(&r, 1, 1) == 0x0000FFFF)
+    let c = r.draw_color()
+    assert(c.r == 255 && c.b == 0)
+    // `none` is all of it.
+    r.fill_rect(none)
+    assert(drawn(&r, 1, 1) == 0xFF0000FF)
+    r.present() or panic!("{}", get_error())
+    quit()
+}
+
+#[test]
+fn a_renderer_s_state_is_read_back() {
+    start(.{ .VIDEO })
+    let r = renderer_into(20, 10)
+    assert(!r.is_viewport_set() && !r.is_clip_enabled() && r.clip_rect() == none)
+    r.set_viewport(Rect{ x: 1, y: 2, w: 3, h: 4 }) or panic!("{}", get_error())
+    let v = r.viewport()
+    assert(r.is_viewport_set() && v.x == 1 && v.y == 2 && v.w == 3 && v.h == 4)
+    r.set_viewport(none) or panic!("{}", get_error())
+    r.set_clip_rect(Rect{ x: 5, y: 5, w: 1, h: 1 }) or panic!("{}", get_error())
+    assert(r.is_clip_enabled() && r.clip_rect() != none)
+    r.set_draw_color(red())
+    r.fill_rect(none)
+    assert(drawn(&r, 5, 5) == 0xFF0000FF && drawn(&r, 6, 5) == 0)
+    r.set_clip_rect(none) or panic!("{}", get_error())
+    r.set_scale(2.0, 4.0) or panic!("{}", get_error())
+    let (sx, sy) = r.scale()
+    assert(sx == 2.0 && sy == 4.0)
+    r.set_scale(1.0, 1.0) or panic!("{}", get_error())
+    r.set_draw_blend_mode(BlendMode::ADD) or panic!("{}", get_error())
+    assert(r.draw_blend_mode() == BlendMode::ADD)
+    r.set_draw_color_float(FColor{ r: 0.5, g: 0.25, b: 0.0, a: 1.0 })
+    assert(r.draw_color_float().g == 0.25)
+    r.set_color_scale(2.0)
+    assert(r.color_scale() == 2.0)
+    r.set_default_texture_scale_mode(.NEAREST) or panic!("{}", get_error())
+    assert(r.default_texture_scale_mode() == .NEAREST)
+    r.set_texture_address_mode(.WRAP, .CLAMP) or panic!("{}", get_error())
+    let (au, av) = r.texture_address_mode()
+    assert(au == .WRAP && av == .CLAMP)
+    let (w, h) = r.output_size() or panic!("{}", get_error())
+    assert(w == 20 && h == 10 && r.texture_formats().len() > 0)
+    assert(r.safe_area().w == 20 && get_num_render_drivers() > 0 && get_render_driver(0) != none)
+    assert(get_render_driver(999) == none)
+
+    r.set_logical_presentation(10, 10, .LETTERBOX) or panic!("{}", get_error())
+    let (lw, lh, mode) = r.logical_presentation()
+    assert(lw == 10 && lh == 10 && mode == .LETTERBOX)
+    assert(r.logical_presentation_rect().x == 5.0)
+    let p = r.coordinates_from_window(Vec2{ x: 5.0, y: 0.0 })
+    assert(p.x == 0.0 && r.coordinates_to_window(p).x == 5.0)
+    quit()
+}
+
+#[main_thread]
+fn chequers(r: &Renderer, access: TextureAccess) -> Texture {
+    let t = r.create_texture(.ABGR8888, access, 2, 2) or panic!("{}", get_error())
+    t.set_scale_mode(.NEAREST) or panic!("{}", get_error())
+    if access != .TARGET {
+        let red_blue: [16]u8 = [255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255]
+        t.update(none, &red_blue, 8) or panic!("{}", get_error())
+    }
+    return t
+}
+
+#[test]
+fn a_texture_is_drawn_in_every_way() {
+    start(.{ .VIDEO })
+    let r = renderer_into(16, 16)
+    let t = chequers(&r, .STATIC)
+    assert(t.w() == 2 && t.h() == 2 && t.format() == .ABGR8888 && t.access() == .STATIC)
+    r.texture(&t, none, none)
+    assert(drawn(&r, 0, 0) == 0xFF0000FF && drawn(&r, 15, 0) == 0x0000FFFF && drawn(&r, 15, 15) == 0xFF0000FF)
+    let whole = FRect{ x: 0.0, y: 0.0, w: 16.0, h: 16.0 }
+    r.texture_rotated(&t, none, whole, 0.0, none, .HORIZONTAL)
+    assert(drawn(&r, 0, 0) == 0x0000FFFF)
+    r.texture_rotated(&t, none, whole, 180.0, Vec2{ x: 8.0, y: 8.0 }, .NONE)
+    assert(drawn(&r, 2, 2) == 0xFF0000FF)
+    r.texture(&t, FRect{ x: 1.0, y: 0.0, w: 1.0, h: 1.0 }, none)
+    assert(drawn(&r, 8, 8) == 0x0000FFFF)
+    r.texture_tiled(&t, none, 1.0, whole) or panic!("{}", get_error())
+    assert(drawn(&r, 2, 2) == 0xFF0000FF && drawn(&r, 3, 2) == 0x0000FFFF)
+    r.texture_affine(&t, none, none, none, none)
+    r.texture_affine(&t, none, Vec2{ x: 16.0, y: 0.0 }, Vec2{ x: 0.0, y: 0.0 }, Vec2{ x: 16.0, y: 16.0 })
+    assert(drawn(&r, 1, 1) == 0x0000FFFF)
+    r.texture_9grid(&t, none, 1.0, 1.0, 1.0, 1.0, 4.0, whole)
+    assert(drawn(&r, 0, 0) == 0xFF0000FF)
+    r.texture_9grid_tiled(&t, none, 0.5, 0.5, 0.5, 0.5, 1.0, whole, 1.0) or panic!("{}", get_error())
+    t.set_color_mod(0, 255, 255)
+    t.set_alpha_mod(128)
+    let (mr, mg, _) = t.color_mod()
+    assert(mr == 0 && mg == 255 && t.alpha_mod() == 128 && t.alpha_mod_float() > 0.49)
+    t.set_color_mod_float(1.0, 0.5, 1.0)
+    let (_, fg, _) = t.color_mod_float()
+    assert(fg == 0.5)
+    t.set_alpha_mod_float(1.0)
+    t.set_blend_mode(BlendMode::NONE) or panic!("{}", get_error())
+    assert(t.blend_mode() == BlendMode::NONE && t.scale_mode() == .NEAREST)
+    r.debug_text(0.0, 0.0, "hello")
+    quit()
+}
+
+#[main_thread]
+fn tiles(r: &Renderer, t: &Texture, scale: f32) -> bool {
+    r.texture_tiled(t, none, scale, none) or return false
+    return true
+}
+
+/// SDL counts the copies in an `int`, and would draw them one by one for ever.
+#[test]
+fn a_texture_is_not_tiled_without_end() {
+    start(.{ .VIDEO })
+    let r = renderer_into(16, 16)
+    let t = chequers(&r, .STATIC)
+    assert(tiles(&r, &t, 1.0) && !tiles(&r, &t, 0.0) && !tiles(&r, &t, -1.0) && !tiles(&r, &t, 0.0000001))
+    assert(!tiles(&r, &t, 0.0 / 0.0) && tiles(&r, &t, 1000.0))
+    quit()
+}
+
+#[test]
+fn triangles_are_drawn_and_their_indices_checked() {
+    start(.{ .VIDEO })
+    let r = renderer_into(8, 8)
+    let c = FColor{ r: 1.0, g: 0.0, b: 0.0 }
+    let o = Vec2{ x: 0.0, y: 0.0 }
+    let corners = [
+        Vertex{ position: o, color: c, tex_coord: o },
+        Vertex{ position: Vec2{ x: 16.0, y: 0.0 }, color: c, tex_coord: o },
+        Vertex{ position: Vec2{ x: 0.0, y: 16.0 }, color: c, tex_coord: o },
+    ]
+    r.geometry(none, &corners, &[]) or panic!("{}", get_error())
+    assert(drawn(&r, 1, 1) == 0xFF0000FF)
+    r.geometry(none, &corners, &[0, 1, 2]) or panic!("{}", get_error())
+    assert(refuses_indices(&r, &corners, &[0, 1, 3]) && refuses_indices(&r, &corners, &[0, 1, -1]))
+    assert(refuses_indices(&r, &corners, &[0, 1]))
+    quit()
+}
+
+#[main_thread]
+fn refuses_indices(r: &Renderer, v: &[]Vertex, i: &[]i32) -> bool {
+    r.geometry(none, v, i) or return true
+    return false
+}
+
+#[test]
+fn a_target_is_drawn_on_and_goes_back_when_dropped() {
+    start(.{ .VIDEO })
+    let r = renderer_into(4, 4)
+    let t = chequers(&r, .TARGET)
+    r.set_target(&t) or panic!("{}", get_error())
+    let (w, _) = r.current_output_size() or panic!("{}", get_error())
+    assert(w == 2 && !presents(&r))
+    r.set_draw_color(red())
+    r.clear()
+    assert(drawn(&r, 0, 0) == 0)
+    r.set_target(none) or panic!("{}", get_error())
+    r.texture(&t, none, none)
+    assert(drawn(&r, 3, 3) == 0xFF0000FF)
+    r.set_target(&t) or panic!("{}", get_error())
+    end(t)
+    let (back, _) = r.current_output_size() or panic!("{}", get_error())
+    assert(back == 4 && presents(&r))
+    // Only a `.TARGET` one may be.
+    let still = chequers(&r, .STATIC)
+    assert(!targets(&r, &still))
+    quit()
+}
+
+#[main_thread]
+fn presents(r: &Renderer) -> bool {
+    r.present() or return false
+    return true
+}
+
+#[main_thread]
+fn targets(r: &Renderer, t: &Texture) -> bool {
+    r.set_target(t) or return false
+    return true
+}
+
+#[test]
+fn a_locked_texture_has_its_part_s_pixels() {
+    start(.{ .VIDEO })
+    let r = renderer_into(4, 4)
+    let mut t = r.create_texture(.ABGR8888, .STREAMING, 4, 4) or panic!("{}", get_error())
+    {
+        let mut lock = t.lock(none) or panic!("{}", get_error())
+        assert(lock.pitch >= 16 && lock.pixels().len == lock.pitch as usize * 3 + 16)
+        for i in 0..lock.pixels().len {
+            lock.pixels()[i] = 255
+        }
+    }
+    {
+        let mut lock = t.lock(Rect{ x: 1, y: 1, w: 2, h: 2 }) or panic!("{}", get_error())
+        assert(lock.pixels().len == lock.pitch as usize + 8)
+        for y in 0..2 {
+            for x in 0..2 {
+                let i = y * lock.pitch as usize + x * 4
+                lock.pixels()[i] = 0
+                lock.pixels()[i + 1] = 0
+            }
+        }
+    }
+    r.texture(&t, none, none)
+    assert(drawn(&r, 0, 0) == 0xFFFFFFFF && drawn(&r, 1, 1) == 0x0000FFFF && drawn(&r, 3, 3) == 0xFFFFFFFF)
+    r.present() or panic!("{}", get_error())
+    let mut still = chequers(&r, .STATIC)
+    assert(!locks(&mut still))
+    let mut shared = r.create_texture(.NV12, .STREAMING, 4, 4) or panic!("{}", get_error())
+    assert(!locks(&mut shared))
+    quit()
+}
+
+#[main_thread]
+fn locks(t: &mut Texture) -> bool {
+    let _ = t.lock(none) or return false
+    return true
+}
+
+#[test]
+fn textures_of_planes_are_updated() {
+    start(.{ .VIDEO })
+    let r = renderer_into(6, 6)
+    let mut plane = List<u8>()
+    plane.resize(100)
+    for i in 0..100 {
+        plane[i] = 128
+    }
+    let p = &plane[..]
+    // Of an odd size, whose last row and column of colours are of half a pair.
+    let t = r.create_texture(.IYUV, .STREAMING, 5, 5) or panic!("{}", get_error())
+    t.update_yuv(none, &p[0..25], 5, &p[0..9], 3, &p[0..9], 3) or panic!("{}", get_error())
+    t.update_yuv(Rect{ x: 2, y: 2, w: 3, h: 3 }, &p[0..9], 3, &p[0..4], 2, &p[0..4], 2) or panic!("{}", get_error())
+    t.update(none, &p[0..43], 5) or panic!("{}", get_error())
+    r.texture(&t, none, none)
+    let grey = drawn(&r, 5, 5)
+    assert(grey >> 24 > 100 && grey >> 24 < 160)
+    let n = r.create_texture(.NV12, .STREAMING, 5, 5) or panic!("{}", get_error())
+    n.update_nv(none, &p[0..25], 5, &p[0..18], 6) or panic!("{}", get_error())
+    r.texture(&n, none, none)
+    assert(!updates_at(&n, 1, 0) && updates_at(&n, 2, 2) && !updates_at(&n, -2, 0))
+    quit()
+}
+
+#[main_thread]
+fn updates_at(t: &Texture, x: i32, y: i32) -> bool {
+    let bytes: [6]u8 = [0, 0, 0, 0, 0, 0]
+    t.update(Rect{ x: x, y: y, w: 2, h: 2 }, &bytes, 2) or return false
+    return true
+}
+
+#[test]
+fn a_texture_has_a_palette() {
+    start(.{ .VIDEO })
+    let r = renderer_into(2, 2)
+    let t = r.create_texture(.INDEX8, .STATIC, 2, 2) or panic!("{}", get_error())
+    let pixels: [4]u8 = [0, 1, 1, 250]
+    t.update(none, &pixels, 2) or panic!("{}", get_error())
+    let p = Palette::create(2) or panic!("{}", get_error())
+    p.set_colors(&[red(), blue()], 0)
+    t.set_palette(&p) or panic!("{}", get_error())
+    end(p)
+    t.set_scale_mode(.NEAREST) or panic!("{}", get_error())
+    r.texture(&t, none, none)
+    assert(drawn(&r, 0, 0) == 0xFF0000FF && drawn(&r, 1, 0) == 0x0000FFFF)
+    t.set_palette(none) or panic!("{}", get_error())
+    quit()
+}
+
+#[test]
+fn a_texture_is_made_of_a_surface_and_read_back() {
+    start(.{ .VIDEO })
+    let r = renderer_into(3, 3)
+    let mut s = picture(3, 3)
+    s.fill_rect(none, s.map_rgba(red())) or panic!("{}", get_error())
+    let t = r.create_texture_from_surface(&s) or panic!("{}", get_error())
+    end(s)
+    r.texture(&t, none, none)
+    let shot = r.read_pixels(Rect{ x: 1, y: 1, w: 2, h: 2 }) or panic!("{}", get_error())
+    assert(shot.w() == 2 && at(&shot, 1, 1) == 0xFF0000FF)
+    let made = r.create_texture_with(&TextureOptions{ w: 7, h: 9, access: .TARGET }) or panic!("{}", get_error())
+    assert(made.w() == 7 && made.h() == 9 && made.access() == .TARGET)
+    assert(no_texture(&r, 0, 5) && no_texture(&r, 5, -1))
+    quit()
+}
+
+#[main_thread]
+fn no_texture(r: &Renderer, w: i32, h: i32) -> bool {
+    let _ = r.create_texture(.ABGR8888, .STATIC, w, h) or return true
+    return false
+}
+
+#[test]
+fn a_window_has_one_renderer_which_keeps_it_open() {
+    start(.{ .VIDEO })
+    let w = test_window()
+    let id = w.id()
+    let r = Renderer::create_with(&w, &RendererOptions{ name: String(SOFTWARE_RENDERER) }) or panic!("{}", get_error())
+    assert(r.name().as_str() == SOFTWARE_RENDERER && r.surface() == none)
+    assert(no_renderer(&w))
+    r.clear()
+    r.present() or panic!("{}", get_error())
+    let mut e = event_of(.MOUSE_MOTION)
+    e.motion.windowID = id
+    e.motion.x = 3.0
+    flush_events()
+    send(&mut e)
+    let mut raw = poll_raw_event() or panic!("no event")
+    r.set_scale(3.0, 1.0) or panic!("{}", get_error())
+    r.convert_event(&mut raw)
+    switch raw.event() {
+        case MouseMotionEvent(m) {
+            assert(m.x == 1.0)
+        }
+        default {
+            assert(false)
+        }
+    }
+    let t = chequers(&r, .STATIC)
+    end(w)
+    end(r)
+    // The texture still has the renderer, and the renderer the window.
+    assert(t.w() == 2 && native::SDL_GetWindowFromID(id) != null)
+    end(t)
+    assert(native::SDL_GetWindowFromID(id) == null)
+    quit()
+}
+
+#[main_thread]
+fn no_renderer(w: &Window) -> bool {
+    let _ = Renderer::create(w) or return true
+    return false
+}
+
+#[test]
+fn drawing_handles_are_dropped_after_quit_in_any_order() {
+    start(.{ .VIDEO })
+    let w = test_window()
+    let r = Renderer::create(&w) or panic!("{}", get_error())
+    let t = chequers(&r, .STREAMING)
+    let into = renderer_into(4, 4)
+    let u = chequers(&into, .TARGET)
+    quit()
+    end(r)
+    end(into)
+    end(u)
+    end(w)
+    end(t)
+
+    start(.{ .VIDEO })
+    let r2 = renderer_into(4, 4)
+    let t2 = chequers(&r2, .STATIC)
+    quit_sub_system(.{ .VIDEO })
+    init_sub_system(.{ .VIDEO }) or panic!("{}", get_error())
+    end(t2)
+    end(r2)
+    quit()
+}
+
+#[test]
+fn windows_and_cursors_take_surfaces() {
+    start(.{ .VIDEO })
+    let mut s = picture(16, 16)
+    s.fill_rect(none, s.map_rgba(red())) or panic!("{}", get_error())
+    let w = test_window()
+    // The dummy driver has no icons, shapes nor cursors: SDL says so, or takes it.
+    w.set_icon(&s) or {
+        ignore
+    }
+    w.set_shape(&s) or {
+        ignore
+    }
+    let c = Cursor::from_surface(&s, 1, 1) or panic!("{}", get_error())
+    c.set() or panic!("{}", get_error())
+    assert(no_cursor(&s, 99, 0) && no_frames())
+    let frames = [CursorFrame{ surface: &s, duration: 10 }, CursorFrame{ surface: &s, duration: 20 }]
+    let a = Cursor::animated(&frames, 1, 1) or panic!("{}", get_error())
+    let b = Cursor::animated(&frames, 1, 1) or panic!("{}", get_error())
+    end(s)
+    a.set() or panic!("{}", get_error())
+    end(a)
+    quit()
+    end(b)
+}
+
+#[main_thread]
+fn no_cursor(s: &Surface, x: i32, y: i32) -> bool {
+    let _ = Cursor::from_surface(s, x, y) or return true
+    return false
+}
+
+#[main_thread]
+fn no_frames() -> bool {
+    let _ = Cursor::animated(&[], 0, 0) or return true
+    return false
+}
+
+// --- What SDL writes outside of its memory for, or divides by, and is not asked
+
+#[test]
+fn nothing_is_drawn_that_is_nowhere_or_a_million_pixels_away() {
+    start(.{ .VIDEO })
+    let r = renderer_into(8, 8)
+    let t = chequers(&r, .STATIC)
+    let zero: f32 = 0.0
+    let nan = zero / zero
+    r.set_draw_color(red())
+    r.set_draw_blend_mode(BlendMode::BLEND) or panic!("{}", get_error())
+    for v in [nan, 3000000000.0, 1.0 / zero] {
+        r.point(v, 1.0)
+        r.line(v, 0.0, 0.0, 1.0)
+        r.points(&[Vec2{ x: v, y: v }])
+        r.rect(FRect{ x: 1.0, y: 1.0, w: v, h: 1.0 })
+        r.texture(&t, none, FRect{ x: v, y: 1.0, w: 3.0, h: 3.0 })
+        r.texture_rotated(&t, none, none, v as f64 * 1.0e300, none, .NONE)
+        r.debug_text(v, 0.0, "x")
+        let far = Vertex{ position: Vec2{ x: v, y: 0.0 } }
+        let near = Vertex{ position: Vec2{ x: 0.0, y: 0.0 } }
+        assert(refuses_vertices(&r, &[far, near, near]) && refuses_scale(&r, v))
+    }
+    for y in 0..8 {
+        for x in 0..8 {
+            assert(drawn(&r, x, y) == 0)
+        }
+    }
+    // One that only reaches far is drawn as far as SDL goes.
+    r.fill_rect(FRect{ x: -3000000000.0, y: 2.0, w: 6000000000.0, h: 1.0 })
+    assert(drawn(&r, 4, 2) == 0xFF0000FF && drawn(&r, 4, 3) == 0)
+    // The farther a scale takes it, the nearer that is.
+    r.set_scale(1000.0, 1000.0) or panic!("{}", get_error())
+    r.point(100000.0, 0.0)
+    assert(refuses_scale(&r, 0.0))
+    quit()
+}
+
+#[main_thread]
+fn refuses_vertices(r: &Renderer, v: &[]Vertex) -> bool {
+    r.geometry(none, v, &[]) or return true
+    return false
+}
+
+#[main_thread]
+fn refuses_scale(r: &Renderer, by: f32) -> bool {
+    r.set_scale(by, 1.0) or return true
+    return false
+}
+
+#[test]
+fn surfaces_refuse_what_sdl_would_go_wrong_with() {
+    start(.{ .VIDEO })
+    let mut s = picture(5, 3)
+    // An empty one, whose size SDL divides by.
+    assert(!is_made(0, 3) && is_made(1, 3) && !scales(&s, 0, 1))
+    // A colour key past the four bytes SDL keeps it in.
+    s.set_color_key(0) or panic!("{}", get_error())
+    assert(!converts(&s, .RGBA64) && s.color_key() != none)
+    s.set_color_key(none) or panic!("{}", get_error())
+    assert(converts(&s, .RGBA64))
+    // An indexed one has a palette from the start.
+    let mut i = Surface::create(4, 4, .INDEX8) or panic!("{}", get_error())
+    assert(i.palette_colors().len() == 256)
+    i.set_palette(none) or panic!("{}", get_error())
+    assert(i.palette_colors().len() == 256 && scales(&i, 8, 8))
+    quit()
+}
+
+#[main_thread]
+fn is_made(w: i32, h: i32) -> bool {
+    let _ = Surface::create(w, h, .RGBA128_FLOAT) or return false
+    return true
+}
+
+#[main_thread]
+fn scales(s: &Surface, w: i32, h: i32) -> bool {
+    let _ = s.scaled(w, h, .LINEAR) or return false
+    return true
+}
+
+#[main_thread]
+fn converts(s: &Surface, format: PixelFormat) -> bool {
+    let _ = s.convert(format) or return false
+    return true
+}
+
+#[test]
+fn a_surface_is_tiled_larger_and_copied_onto_itself() {
+    start(.{ .VIDEO })
+    let mut s = Surface::create(2, 1, .ABGR8888) or panic!("{}", get_error())
+    s.write_pixel(0, 0, red()) or panic!("{}", get_error())
+    s.write_pixel(1, 0, blue()) or panic!("{}", get_error())
+    let mut to = Surface::create(9, 4, .ABGR8888) or panic!("{}", get_error())
+    s.blit_tiled_with_scale(none, 3.0, .NEAREST, &mut to, Rect{ x: 1, y: 0, w: 8, h: 3 }) or panic!("{}", get_error())
+    assert(at(&to, 0, 0) == 0 && at(&to, 1, 0) == 0xFF0000FF && at(&to, 3, 2) == 0xFF0000FF)
+    assert(at(&to, 4, 0) == 0x0000FFFF && at(&to, 8, 0) == 0xFF0000FF && at(&to, 8, 3) == 0)
+    assert(to.clip_rect().w == 9)
+    to.blit(Rect{ x: 1, y: 0, w: 6, h: 1 }, &mut to, Vec2i{ x: 0, y: 0 }) or panic!("{}", get_error())
+    assert(at(&to, 0, 0) == 0xFF0000FF && at(&to, 3, 0) == 0x0000FFFF)
+    to.blit_scaled(none, &mut to, Rect{ x: 0, y: 0, w: 4, h: 4 }, .LINEAR) or panic!("{}", get_error())
+    quit()
+}

@@ -1,0 +1,193 @@
+// File dialogs, answered by a `zenity` of the test's own: a script that SDL runs on a thread of
+// its own, as it does the real one. Where SDL has another way (Windows, macOS), and on a
+// system without `/bin/sh`, only what is refused at once is tested.
+
+/// Makes a folder with a `zenity` in it that does `script`, and has SDL find that one first.
+/// False where SDL does not ask zenity.
+#[main_thread]
+fn fake_zenity(script: &str) -> bool {
+    let os = get_platform()
+    if os != "Linux" {
+        return false
+    }
+    let here = get_current_directory() or return false
+    let dir = format!("{}build/zenity/{}", here, get_ticks_ns())
+    create_directory(dir.as_cstr()) or return false
+    let file = format!("{}/zenity", dir)
+    let text = format!("#!/bin/sh\n[ \"$1\" = --version ] && echo 4.0.0 && exit 0\n{}\n", script)
+    write_text(file.as_cstr(), &text) or return false
+    let mut chmod = Process::create(&["chmod", "+x", file.as_cstr()], false) or return false
+    let _ = chmod.wait() or return false
+    let path = format!("{}:/usr/bin:/bin", dir)
+    // No other thread of this program reads the environment.
+    native::SDL_setenv_unsafe("PATH", path.as_cstr(), 1)
+    set_hint(HINT_FILE_DIALOG_DRIVER, "zenity")
+    return true
+}
+
+#[main_thread]
+fn write_text(file: &cstr, text: &String) !-> void {
+    let mut io = IoStream::open(file, "wb") or return
+    io.write(text.as_bytes()) or return
+    io.close() or return
+}
+
+fn pictures() -> List<FileFilter> {
+    let mut out = List<FileFilter>()
+    out.push(FileFilter{ name: String("Pictures"), pattern: String("png;jpg") })
+    out.push(FileFilter{ name: String("All"), pattern: String("*") })
+    return out
+}
+
+/// The next `FileDialogEvent`'s dialog, 0 if none comes in five seconds.
+#[main_thread]
+fn next_answered() -> u32 {
+    let from = get_ticks()
+    loop {
+        if get_ticks() - from > 5000 {
+            return 0
+        }
+        let e = wait_event_timeout(100) or continue
+        switch e {
+            case FileDialogEvent(d) {
+                return d.which
+            }
+            default {}
+        }
+    }
+}
+
+#[test]
+fn a_dialog_that_cannot_be_shown_is_an_error_at_once() {
+    start(.{ .VIDEO })
+    flush_events()
+    let mut filters = List<FileFilter>()
+    filters.push(FileFilter{ name: String("bad"), pattern: String("p/ng") })
+    let mut text = String()
+    let _ = show_open_file_dialog(none, &filters[..], none, false) or { e ->
+        text = String(e.message)
+        return end_with(text.as_str())
+    }
+    panic!("shown")
+}
+
+#[main_thread]
+fn end_with(text: &str) {
+    assert(text.starts_with("SDL_ShowFileDialogWithProperties: Invalid dialog file filters"))
+    // And it is not told of again.
+    assert(poll_event() == none)
+    quit()
+}
+
+#[test]
+fn a_dialog_s_answer_comes_from_sdl_s_thread() {
+    if !fake_zenity("sleep 0.2; printf '/tmp/a.png\\n/tmp/b c.png\\n'") {
+        return
+    }
+    start(.{ .VIDEO })
+    let w = test_window()
+    let filters = pictures()
+    let d = show_open_file_dialog(&w, &filters[..], String("/tmp"), true) or { e ->
+        panic!("{}", e.message)
+    }
+    end(filters)
+    // The dialog keeps the window until it is answered.
+    let id = w.id()
+    end(w)
+    assert(d.is_open() && native::SDL_GetWindowFromID(id) != null)
+    let early = d.answer() or panic!("failed")
+    assert(early == none)
+    assert(next_answered() == d.id() && !d.is_open())
+    let mut seen = false
+    if let a = d.answer() or panic!("failed") {
+        assert(a.files.len() == 2 && a.files[1].as_str() == "/tmp/b c.png" && a.filter == none)
+        seen = true
+    }
+    assert(seen)
+    end(d)
+    quit()
+}
+
+#[test]
+fn a_dialog_closed_or_broken_says_so() {
+    if !fake_zenity("[ \"$2\" = --directory ] || [ \"$3\" = --directory ] && exit 1; exit 9") {
+        return
+    }
+    start(.{ .VIDEO })
+    let folder = show_open_folder_dialog(none, none, false) or { e ->
+        panic!("{}", e.message)
+    }
+    assert(next_answered() == folder.id())
+    if let a = folder.answer() or panic!("{}", get_error()) {
+        assert(a.files.len() == 0)
+    }
+    let save = show_save_file_dialog(none, &[], none) or { e ->
+        panic!("{}", e.message)
+    }
+    assert(save.id() != folder.id() && next_answered() == save.id())
+    let mut text = String()
+    let _ = save.answer() or { e ->
+        text = String(e.message)
+        none
+    }
+    assert(text.as_str().contains("exit code 9"))
+    quit()
+}
+
+/// SDL answers these after nobody waits: the `Pending` is there until it has, and the queue
+/// hears nothing.
+#[test]
+fn a_dialog_may_be_dropped_or_sdl_stopped_before_its_answer() {
+    if !fake_zenity("sleep 0.3; echo /tmp/late") {
+        return
+    }
+    start(.{ .VIDEO })
+    let d = show_open_file_dialog(none, &[], none, false) or { e ->
+        panic!("{}", e.message)
+    }
+    end(d)
+    assert(DIALOGS.all.len() == 1)
+    delay(600)
+    let mut told = false
+    loop {
+        let e = poll_event() or break
+        switch e {
+            case FileDialogEvent(_) {
+                told = true
+            }
+            default {}
+        }
+    }
+    assert(!told)
+
+    let w = test_window()
+    let kept = show_open_file_dialog(&w, &[], none, false) or { e ->
+        panic!("{}", e.message)
+    }
+    quit()
+    assert(was_init(.{}) == .{} && kept.is_open())
+    delay(600)
+    // It is there to be read all the same.
+    assert(!kept.is_open())
+    end(kept)
+    end(w)
+    assert(DIALOGS.all.len() == 0)
+
+    // And SDL starts again.
+    start(.{ .VIDEO })
+    assert(next_event_is_no_dialog())
+    quit()
+}
+
+#[main_thread]
+fn next_event_is_no_dialog() -> bool {
+    loop {
+        let e = poll_event() or return true
+        switch e {
+            case FileDialogEvent(_) {
+                return false
+            }
+            default {}
+        }
+    }
+}

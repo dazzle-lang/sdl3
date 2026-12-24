@@ -7,7 +7,7 @@ Each file in misuse/refused is a small program `dz check` must refuse, with the 
 line names, the first `dz` gives. Each in misuse/stopped compiles, and `dz run` must end as its first
 line says: with a panic whose text it gives, or well.
 """
-import pathlib, re, shutil, subprocess, sys
+import os, pathlib, re, shutil, subprocess, sys
 
 here = pathlib.Path(__file__).resolve().parent
 dz = sys.argv[1] if len(sys.argv) > 1 else "dz"
@@ -21,12 +21,18 @@ sources = ["src/**/*.dz"]
 std = {{ open = true }}
 sdl = {{ path = "{here.parent.as_posix()}" }}
 """)
+# The file dialogs' `zenity`, which answers after a second.
+fake = work / "bin" / "zenity"
+fake.parent.mkdir(exist_ok=True)
+fake.write_text("#!/bin/sh\n[ \"$1\" = --version ] && echo 4.0.0 && exit 0\nsleep 1\necho /tmp/a\n")
+fake.chmod(0o755)
+env = {**os.environ, "PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}", "SDL_FILE_DIALOG_DRIVER": "zenity"}
 bad = 0
 
 
 def run(case, *args):
     shutil.copy(case, work / "src" / "main.dz")
-    r = subprocess.run([dz, *args], cwd=work, capture_output=True, text=True, timeout=600)
+    r = subprocess.run([dz, *args], cwd=work, env=env, capture_output=True, text=True, timeout=600)
     return r.returncode, r.stdout + r.stderr
 
 

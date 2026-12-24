@@ -248,7 +248,6 @@ fn event_of(t: EventType) -> native::SDL_Event {
     return e
 }
 
-#[main_thread]
 fn send(e: &mut native::SDL_Event) {
     assert(native::SDL_PushEvent(e))
 }
@@ -299,7 +298,8 @@ fn events_have_what_sdl_wrote() {
     e.window.data1 = 640
     e.window.data2 = 480
     send(&mut e)
-    e = event_of(.PEN_DOWN)
+    e = event_of(.QUIT)
+    e.type = 0x8001
     send(&mut e)
 
     let mut seen = 0
@@ -328,7 +328,7 @@ fn events_have_what_sdl_wrote() {
                 seen += 1
             }
             case OtherEvent(o) {
-                assert(o.event_type == EventType::PEN_DOWN as u32)
+                assert(o.event_type == 0x8001)
                 seen += 1
             }
             default {}
@@ -899,6 +899,140 @@ fn sdl_s_own_properties_are_only_read() {
 fn writes(p: &Properties, name: &cstr) -> bool {
     p.set_number(name, 1) or return false
     return true
+}
+
+// --- Pens, fingers, sensors and cameras
+
+#[test]
+fn a_pen_comes_as_events() {
+    start(.{ .VIDEO })
+    flush_events()
+    let mut e = event_of(.PEN_PROXIMITY_IN)
+    e.pproximity.which = 5
+    e.pproximity.device_type = .SDL_PEN_DEVICE_TYPE_DIRECT
+    send(&mut e)
+    e = event_of(.PEN_MOTION)
+    e.pmotion.windowID = 3
+    e.pmotion.x = 1.5
+    e.pmotion.y = 2.5
+    let state: PenInputFlags = .{ .DOWN, .BUTTON_1 }
+    e.pmotion.pen_state = state as u32
+    send(&mut e)
+    e = event_of(.PEN_DOWN)
+    e.ptouch.down = true
+    e.ptouch.eraser = true
+    e.ptouch.y = 4.5
+    send(&mut e)
+    e = event_of(.PEN_BUTTON_UP)
+    e.pbutton.button = 2
+    e.pbutton.x = 6.0
+    send(&mut e)
+    e = event_of(.PEN_AXIS)
+    e.paxis.axis = .SDL_PEN_AXIS_XTILT
+    e.paxis.value = -30.0
+    send(&mut e)
+    let mut seen = 0
+    loop {
+        switch poll_event() or break {
+            case PenProximityEvent(p) {
+                assert(p.which == 5 && p.near && p.device_type == .DIRECT)
+                seen += 1
+            }
+            case PenMotionEvent(p) {
+                assert(p.window_id == 3 && p.x == 1.5 && p.y == 2.5)
+                assert(p.pen_state.has(.DOWN) && p.pen_state.has(.BUTTON_1) && !p.pen_state.has(.BUTTON_2))
+                seen += 1
+            }
+            case PenTouchEvent(p) {
+                assert(p.down && p.eraser && p.y == 4.5)
+                seen += 1
+            }
+            case PenButtonEvent(p) {
+                assert(p.button == 2 && !p.down && p.x == 6.0)
+                seen += 1
+            }
+            case PenAxisEvent(p) {
+                assert(p.axis == .XTILT && p.value == -30.0)
+                seen += 1
+            }
+            default {}
+        }
+    }
+    assert(seen == 5 && get_pen_device_type(99) == .INVALID)
+    quit()
+}
+
+#[test]
+fn sensors_cameras_and_renderers_come_as_events() {
+    start(.{ .VIDEO })
+    flush_events()
+    let mut e = event_of(.SENSOR_UPDATE)
+    e.sensor.which = 4
+    e.sensor.data[5] = 9.0
+    e.sensor.sensor_timestamp = 77
+    send(&mut e)
+    e = event_of(.CAMERA_DEVICE_DENIED)
+    e.cdevice.which = 8
+    send(&mut e)
+    e = event_of(.RENDER_TARGETS_RESET)
+    e.render.windowID = 6
+    send(&mut e)
+    let mut seen = 0
+    loop {
+        switch poll_event() or break {
+            case SensorEvent(s) {
+                assert(s.which == 4 && s.data[5] == 9.0 && s.sensor_timestamp == 77)
+                seen += 1
+            }
+            case CameraDeviceEvent(c) {
+                assert(c.which == 8 && c.kind == .DENIED)
+                seen += 1
+            }
+            case RenderEvent(r) {
+                assert(r.window_id == 6 && r.kind == .TARGETS_RESET)
+                seen += 1
+            }
+            default {}
+        }
+    }
+    assert(seen == 3)
+    quit()
+}
+
+#[test]
+fn there_is_no_sensor_nor_finger_here() {
+    start(.{ .VIDEO, .SENSOR })
+    update_sensors()
+    let _ = get_sensors()
+    assert(get_sensor_name_for_id(9999) == none && get_sensor_type_for_id(9999) == .INVALID)
+    assert(get_sensor_non_portable_type_for_id(9999) == -1 && no_sensor())
+    let _ = get_touch_devices()
+    assert(get_touch_device_name(9999) == none && get_touch_device_type(9999) == .INVALID)
+    assert(get_touch_fingers(9999).len() == 0)
+    quit()
+}
+
+#[main_thread]
+fn no_sensor() -> bool {
+    let _ = Sensor::open(9999) or return true
+    return false
+}
+
+#[test]
+fn there_is_no_camera_here() {
+    set_hint(HINT_CAMERA_DRIVER, "dummy")
+    start(.{ .CAMERA })
+    assert(get_num_camera_drivers() > 0 && get_camera_driver(0) != none)
+    assert((get_current_camera_driver() or String()).as_str() == "dummy")
+    assert(get_cameras().len() == 0 && get_camera_supported_formats(9).len() == 0)
+    assert(get_camera_name(9) == none && get_camera_position(9) == .UNKNOWN && no_camera())
+    quit()
+}
+
+#[main_thread]
+fn no_camera() -> bool {
+    let _ = Camera::open(9, CameraSpec{ width: 640, height: 480 }) or return true
+    return false
 }
 
 /// What the binding hands SDL a slice of is laid out as SDL's, so the slice goes to SDL as it

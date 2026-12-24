@@ -1,0 +1,944 @@
+// Surfaces: pictures in the program's memory.
+//
+// A surface is memory alone, which the program may keep past `quit`: its `pixels` are there.
+// SDL's own functions need more, the tables of formats `quit` frees, so any of them on a
+// surface from before it stops the program. For the same tables a surface is the main
+// thread's: `quit` on one thread would free what another reads.
+//
+// A surface whose brightness and colours are apart (`.YUY2`, `.NV12` and their kind, which
+// cameras give) can be converted, scaled, and drawn by a renderer; what draws onto or from
+// surfaces here refuses it, since SDL's functions for that count bytes such a format has not.
+//
+// Not bound: `SDL_CreateSurfaceFrom`: the surface keeps the program's pixels for as long as
+// it lives; `Surface::from_pixels` copies them.
+// Not bound: `SDL_ConvertPixels`, `SDL_ConvertPixelsAndColorspace`, `SDL_PremultiplyAlpha`:
+// `Surface::from_pixels`, then `convert`, `convert_with` or `premultiply_alpha`.
+// Not bound: `SDL_LockSurface`, `SDL_UnlockSurface`, `SDL_SetSurfaceRLE`, `SDL_SurfaceHasRLE`:
+// only a run-length encoded surface needs locking, and this binding makes none, so
+// `pixels_mut` is always the pixels.
+// Not bound: `SDL_BlitSurfaceUnchecked`, `SDL_BlitSurfaceUncheckedScaled`: SDL's own, without
+// the clipping `blit` and `blit_scaled` do first.
+// Not bound: `SDL_StretchSurface`: `blit_scaled`, with `.NONE` as the blend mode.
+// Not bound: `SDL_CreateSurfacePalette`, `SDL_GetSurfacePalette`, `SDL_GetSurfaceImages`: each
+// lends what the surface owns; a `Palette` the program made is set with `set_palette`, and
+// `palette_colors` copies a surface's.
+// Not bound: `SDL_MapSurfaceRGB`: `map_rgba`.
+
+/// Pixels in memory, freed when the surface goes out of scope.
+pub struct Surface {
+    pub(module) m:      own ^mut native::SDL_Surface
+    pub(module) m_made: u64
+    /// Whether it is another's, a camera's or a renderer's, which frees it.
+    pub(module) m_lent: bool
+
+    /// Allocate a new surface with a specific pixel format.
+    ///
+    /// The library's `SDL_CreateSurface`: `SDL_Surface *SDL_CreateSurface(int width, int height, SDL_PixelFormat format)`.
+    /// `w` by `h` pixels of `format`, every byte 0.
+    #[main_thread]
+    pub fn create(w: i32, h: i32, format: PixelFormat) !-> Surface {
+        if format == .MJPG {
+            return error("SDL_CreateSurface: a .MJPG picture has no size until it is made")
+        }
+        return own_surface(native::SDL_CreateSurface(w, h, pixel_format_to_c(format)), "SDL_CreateSurface")
+    }
+
+    /// A surface of the program's own pixels, `w` by `h` of `format`, a row each `pitch`
+    /// bytes, copied. A panic unless `pixels` holds every row.
+    #[main_thread]
+    pub fn from_pixels(w: i32, h: i32, format: PixelFormat, pixels: &[]u8, pitch: i32) !-> Surface {
+        let mut s = Surface::create(w, h, format) or return
+        check_rows(format, w, h, pitch, pixels.len)
+        if w == 0 || h == 0 {
+            return s
+        }
+        if is_fourcc(format) {
+            let to_pitch = s.pitch()
+            // `pixels` holds every row, as checked, and the surface is of the same size and
+            // format.
+            let ok = unsafe {
+                native::SDL_ConvertPixels(w, h, pixel_format_to_c(format), pixels.ptr as ^void, pitch, pixel_format_to_c(format), s.m[0].pixels, to_pitch)
+            }
+            if !ok {
+                return error("SDL_ConvertPixels: {}", get_error())
+            }
+            return s
+        }
+        let row = row_bytes(format, w)
+        let from = pitch as usize
+        let to = s.pitch() as usize
+        let out = s.pixels_mut()
+        for y in 0..h as usize {
+            for x in 0..row {
+                out[y * to + x] = pixels[y * from + x]
+            }
+        }
+        return s
+    }
+
+    /// Load a BMP or PNG image from a file.
+    ///
+    /// The library's `SDL_LoadSurface`: `SDL_Surface *SDL_LoadSurface(const char *file)`.
+    /// SDL's error, naming the file, if it cannot be read.
+    #[main_thread]
+    pub fn load(file: &cstr) !-> Surface {
+        return loaded_surface(native::SDL_LoadSurface(file), file)
+    }
+
+    /// Load a BMP or PNG image from a seekable SDL data stream.
+    ///
+    /// The library's `SDL_LoadSurface_IO`: `SDL_Surface *SDL_LoadSurface_IO(SDL_IOStream *src, bool closeio)`.
+    /// From where the stream is; `IoStream::from_bytes` reads one in memory.
+    #[main_thread]
+    pub fn load_io(src: &IoStream) !-> Surface {
+        return own_surface(native::SDL_LoadSurface_IO(src.live(), false), "SDL_LoadSurface_IO")
+    }
+
+    /// Load a BMP image from a file.
+    ///
+    /// The library's `SDL_LoadBMP`: `SDL_Surface *SDL_LoadBMP(const char *file)`.
+    /// SDL's error, naming the file, if it cannot be read.
+    #[main_thread]
+    pub fn load_bmp(file: &cstr) !-> Surface {
+        return loaded_surface(native::SDL_LoadBMP(file), file)
+    }
+
+    /// Load a BMP image from a seekable SDL data stream.
+    ///
+    /// The library's `SDL_LoadBMP_IO`: `SDL_Surface *SDL_LoadBMP_IO(SDL_IOStream *src, bool closeio)`.
+    #[main_thread]
+    pub fn load_bmp_io(src: &IoStream) !-> Surface {
+        return own_surface(native::SDL_LoadBMP_IO(src.live(), false), "SDL_LoadBMP_IO")
+    }
+
+    /// Load a PNG image from a file.
+    ///
+    /// The library's `SDL_LoadPNG`: `SDL_Surface *SDL_LoadPNG(const char *file)`.
+    /// SDL's error, naming the file, if it cannot be read.
+    #[main_thread]
+    pub fn load_png(file: &cstr) !-> Surface {
+        return loaded_surface(native::SDL_LoadPNG(file), file)
+    }
+
+    /// Load a PNG image from a seekable SDL data stream.
+    ///
+    /// The library's `SDL_LoadPNG_IO`: `SDL_Surface *SDL_LoadPNG_IO(SDL_IOStream *src, bool closeio)`.
+    #[main_thread]
+    pub fn load_png_io(src: &IoStream) !-> Surface {
+        return own_surface(native::SDL_LoadPNG_IO(src.live(), false), "SDL_LoadPNG_IO")
+    }
+
+    /// Save a surface to a file in BMP format.
+    ///
+    /// The library's `SDL_SaveBMP`: `bool SDL_SaveBMP(SDL_Surface *surface, const char *file)`.
+    #[main_thread]
+    pub fn save_bmp(&self, file: &cstr) !-> void {
+        self.check()
+        if !native::SDL_SaveBMP(m, file) {
+            return error("{}: {}", file as &str, get_error())
+        }
+    }
+
+    /// Save a surface to a seekable SDL data stream in BMP format.
+    ///
+    /// The library's `SDL_SaveBMP_IO`: `bool SDL_SaveBMP_IO(SDL_Surface *surface, SDL_IOStream *dst, bool closeio)`.
+    #[main_thread]
+    pub fn save_bmp_io(&self, dst: &IoStream) !-> void {
+        self.check()
+        if !native::SDL_SaveBMP_IO(m, dst.live(), false) {
+            return error("SDL_SaveBMP_IO: {}", get_error())
+        }
+    }
+
+    /// Save a surface to a file in PNG format.
+    ///
+    /// The library's `SDL_SavePNG`: `bool SDL_SavePNG(SDL_Surface *surface, const char *file)`.
+    #[main_thread]
+    pub fn save_png(&self, file: &cstr) !-> void {
+        self.check()
+        if !native::SDL_SavePNG(m, file) {
+            return error("{}: {}", file as &str, get_error())
+        }
+    }
+
+    /// Save a surface to a seekable SDL data stream in PNG format.
+    ///
+    /// The library's `SDL_SavePNG_IO`: `bool SDL_SavePNG_IO(SDL_Surface *surface, SDL_IOStream *dst, bool closeio)`.
+    #[main_thread]
+    pub fn save_png_io(&self, dst: &IoStream) !-> void {
+        self.check()
+        if !native::SDL_SavePNG_IO(m, dst.live(), false) {
+            return error("SDL_SavePNG_IO: {}", get_error())
+        }
+    }
+
+    /// Stops the program if SDL no longer has the table of the surface's format: every
+    /// function that gives SDL a surface starts so.
+    #[main_thread]
+    pub(module) fn check(&self) {
+        must_live(.CORE, m_made, "surface")
+    }
+
+    pub fn w(&self) -> i32 {
+        // This handle keeps the surface, here and in what follows.
+        return unsafe {
+            m[0].w
+        }
+    }
+
+    pub fn h(&self) -> i32 {
+        return unsafe {
+            m[0].h
+        }
+    }
+
+    /// The bytes from one row to the next. Rows may be longer than their pixels.
+    pub fn pitch(&self) -> i32 {
+        return unsafe {
+            m[0].pitch
+        }
+    }
+
+    pub fn format(&self) -> PixelFormat {
+        let f = unsafe {
+            m[0].format
+        }
+        return PixelFormat::from_value(f as i64) or .UNKNOWN
+    }
+
+    /// How many bytes SDL has for the pixels.
+    fn len(&self) -> usize {
+        // A surface of no width or height has none.
+        let empty = unsafe {
+            m[0].pixels == null
+        }
+        if empty {
+            return 0
+        }
+        // A camera's compressed picture, whose length SDL gives as the pitch.
+        if self.format() == .MJPG {
+            return self.pitch() as usize
+        }
+        // A lent one's last row may end with its pixels.
+        if m_lent && !is_planar(self.format()) {
+            return self.pitch() as usize * (self.h() as usize - 1) + row_bytes(self.format(), self.w())
+        }
+        return rows_bytes(self.format(), self.h(), self.pitch())
+    }
+
+    /// The pixels, `h()` rows of `pitch()` bytes; after them, those of the colours of a
+    /// format that has them apart. Empty for a surface of no size.
+    pub fn pixels(&self) -> &[]u8 in self {
+        let n = self.len()
+        // `len` is what SDL allocated, or the camera gave; 0 bytes of nothing are never read.
+        return unsafe {
+            (m[0].pixels as ^u8)[0..n]
+        }
+    }
+
+    /// The pixels to change, as `pixels` gives them.
+    pub fn pixels_mut(&mut self) -> &mut []u8 in self {
+        let n = self.len()
+        // As in `pixels`; no other borrow of the surface is alive.
+        return unsafe {
+            (m[0].pixels as ^mut u8)[0..n]
+        }
+    }
+
+    /// Get the properties associated with a surface.
+    ///
+    /// The library's `SDL_GetSurfaceProperties`: `unsigned int SDL_GetSurfaceProperties(SDL_Surface *surface)`.
+    /// The `PROP_SURFACE_` values, which the program may set.
+    #[main_thread]
+    pub fn properties(&self) -> Properties {
+        self.check()
+        return borrowed_properties(native::SDL_GetSurfaceProperties(m))
+    }
+
+    /// Set the colorspace used by a surface.
+    ///
+    /// The library's `SDL_SetSurfaceColorspace`: `bool SDL_SetSurfaceColorspace(SDL_Surface *surface, SDL_Colorspace colorspace)`.
+    /// What the numbers mean, which are left as they are; `convert_with` changes them.
+    #[main_thread]
+    pub fn set_colorspace(&mut self, colorspace: Colorspace) !-> void {
+        self.check()
+        if !native::SDL_SetSurfaceColorspace(m, colorspace_to_c(colorspace)) {
+            return error("SDL_SetSurfaceColorspace: {}", get_error())
+        }
+    }
+
+    /// Get the colorspace used by a surface.
+    ///
+    /// The library's `SDL_GetSurfaceColorspace`: `SDL_Colorspace SDL_GetSurfaceColorspace(SDL_Surface *surface)`.
+    /// `.UNKNOWN` for one SDL has no name for, as a camera's may be.
+    #[main_thread]
+    pub fn colorspace(&self) -> Colorspace {
+        self.check()
+        return Colorspace::from_value(native::SDL_GetSurfaceColorspace(m) as i64) or .UNKNOWN
+    }
+
+    /// Set the palette used by a surface.
+    ///
+    /// The library's `SDL_SetSurfacePalette`: `bool SDL_SetSurfacePalette(SDL_Surface *surface, SDL_Palette *palette)`.
+    /// For a format with a palette, `.INDEX8` and its kind; `none` takes it away. SDL's
+    /// error for another format, or a palette of more colours than the format can name.
+    #[main_thread]
+    pub fn set_palette(&mut self, palette: (&Palette)?) !-> void {
+        self.check()
+        // SDL counts who has a palette, so the surface keeps it.
+        let ok = if let p = palette {
+            native::SDL_SetSurfacePalette(m, p.m)
+        } else if is_indexed(self.format()) {
+            // SDL reads the palette of such a surface without asking whether it has one.
+            native::SDL_CreateSurfacePalette(m) != null
+        } else {
+            native::SDL_SetSurfacePalette(m, null)
+        }
+        if !ok {
+            return error("SDL_SetSurfacePalette: {}", get_error())
+        }
+    }
+
+    /// The colours of the surface's palette, copied; empty if it has none.
+    #[main_thread]
+    pub fn palette_colors(&self) -> List<Color> {
+        self.check()
+        let mut out = List<Color>()
+        let p = native::SDL_GetSurfacePalette(m)
+        if p == null {
+            return out
+        }
+        // The surface has the palette, and the palette as many colours as it says.
+        unsafe {
+            for i in 0..p[0].ncolors as usize {
+                let c = p[0].colors[i]
+                out.push(Color{ r: c.r, g: c.g, b: c.b, a: c.a })
+            }
+        }
+        return out
+    }
+
+    /// Add an alternate version of a surface.
+    ///
+    /// The library's `SDL_AddSurfaceAlternateImage`: `bool SDL_AddSurfaceAlternateImage(SDL_Surface *surface, SDL_Surface *image)`.
+    /// The same picture larger, which an icon or a cursor uses on a display of high density.
+    /// The surface keeps it, however long `image` lives. An error if `image` is the surface's
+    /// own frame of a camera or a renderer, which SDL would free under it.
+    #[main_thread]
+    pub fn add_alternate_image(&mut self, image: &Surface) !-> void {
+        self.check()
+        image.check()
+        if image.m_lent {
+            return error("SDL_AddSurfaceAlternateImage: a camera's or a renderer's surface; add a `duplicate` of it")
+        }
+        if !native::SDL_AddSurfaceAlternateImage(m, image.m) {
+            return error("SDL_AddSurfaceAlternateImage: {}", get_error())
+        }
+    }
+
+    /// Return whether a surface has alternate versions available.
+    ///
+    /// The library's `SDL_SurfaceHasAlternateImages`: `bool SDL_SurfaceHasAlternateImages(SDL_Surface *surface)`.
+    #[main_thread]
+    pub fn has_alternate_images(&self) -> bool {
+        self.check()
+        return native::SDL_SurfaceHasAlternateImages(m)
+    }
+
+    /// Remove all alternate versions of a surface.
+    ///
+    /// The library's `SDL_RemoveSurfaceAlternateImages`: `void SDL_RemoveSurfaceAlternateImages(SDL_Surface *surface)`.
+    #[main_thread]
+    pub fn remove_alternate_images(&mut self) {
+        self.check()
+        native::SDL_RemoveSurfaceAlternateImages(m)
+    }
+
+    /// Map an RGBA quadruple to a pixel value for a surface.
+    ///
+    /// The library's `SDL_MapSurfaceRGBA`: `unsigned int SDL_MapSurfaceRGBA(SDL_Surface *surface, unsigned char r, unsigned char g, unsigned char b, unsigned char a)`.
+    /// The number of the pixel nearest a colour, in the surface's format and palette.
+    #[main_thread]
+    pub fn map_rgba(&self, c: Color) -> u32 {
+        self.check()
+        return native::SDL_MapSurfaceRGBA(m, c.r, c.g, c.b, c.a)
+    }
+
+    /// Set the color key (transparent pixel) in a surface.
+    ///
+    /// The library's `SDL_SetSurfaceColorKey`: `bool SDL_SetSurfaceColorKey(SDL_Surface *surface, bool enabled, unsigned int key)`.
+    /// The number of the pixel drawn as clear when the surface is blitted; `none` for none.
+    #[main_thread]
+    pub fn set_color_key(&mut self, key: u32?) !-> void {
+        self.check()
+        if key != none {
+            keeps_key("SDL_SetSurfaceColorKey", self.format()) or return
+        }
+        let ok = if let k = key {
+            native::SDL_SetSurfaceColorKey(m, true, k)
+        } else {
+            native::SDL_SetSurfaceColorKey(m, false, 0)
+        }
+        if !ok {
+            return error("SDL_SetSurfaceColorKey: {}", get_error())
+        }
+    }
+
+    /// Get the color key (transparent pixel) for a surface.
+    ///
+    /// The library's `SDL_GetSurfaceColorKey`: `bool SDL_GetSurfaceColorKey(SDL_Surface *surface, unsigned int *key)`.
+    /// `none` when the surface has none.
+    #[main_thread]
+    pub fn color_key(&self) -> u32? {
+        self.check()
+        // Asked first, so that none is not an error left for `get_error`.
+        if !native::SDL_SurfaceHasColorKey(m) {
+            return none
+        }
+        let mut k: u32 = 0
+        native::SDL_GetSurfaceColorKey(m, &mut k)
+        return k
+    }
+
+    /// Returns whether the surface has a color key.
+    ///
+    /// The library's `SDL_SurfaceHasColorKey`: `bool SDL_SurfaceHasColorKey(SDL_Surface *surface)`.
+    #[main_thread]
+    pub fn has_color_key(&self) -> bool {
+        self.check()
+        return native::SDL_SurfaceHasColorKey(m)
+    }
+
+    /// Set an additional color value multiplied into blit operations.
+    ///
+    /// The library's `SDL_SetSurfaceColorMod`: `bool SDL_SetSurfaceColorMod(SDL_Surface *surface, unsigned char r, unsigned char g, unsigned char b)`.
+    #[main_thread]
+    pub fn set_color_mod(&mut self, r: u8, g: u8, b: u8) {
+        self.check()
+        native::SDL_SetSurfaceColorMod(m, r, g, b)
+    }
+
+    /// Get the additional color value multiplied into blit operations.
+    ///
+    /// The library's `SDL_GetSurfaceColorMod`: `bool SDL_GetSurfaceColorMod(SDL_Surface *surface, unsigned char *r, unsigned char *g, unsigned char *b)`.
+    #[main_thread]
+    pub fn color_mod(&self) -> (u8, u8, u8) {
+        self.check()
+        let mut r: u8 = 255
+        let mut g: u8 = 255
+        let mut b: u8 = 255
+        native::SDL_GetSurfaceColorMod(m, &mut r, &mut g, &mut b)
+        return (r, g, b)
+    }
+
+    /// Set an additional alpha value used in blit operations.
+    ///
+    /// The library's `SDL_SetSurfaceAlphaMod`: `bool SDL_SetSurfaceAlphaMod(SDL_Surface *surface, unsigned char alpha)`.
+    #[main_thread]
+    pub fn set_alpha_mod(&mut self, alpha: u8) {
+        self.check()
+        native::SDL_SetSurfaceAlphaMod(m, alpha)
+    }
+
+    /// Get the additional alpha value used in blit operations.
+    ///
+    /// The library's `SDL_GetSurfaceAlphaMod`: `bool SDL_GetSurfaceAlphaMod(SDL_Surface *surface, unsigned char *alpha)`.
+    #[main_thread]
+    pub fn alpha_mod(&self) -> u8 {
+        self.check()
+        let mut a: u8 = 255
+        native::SDL_GetSurfaceAlphaMod(m, &mut a)
+        return a
+    }
+
+    /// Set the blend mode used for blit operations.
+    ///
+    /// The library's `SDL_SetSurfaceBlendMode`: `bool SDL_SetSurfaceBlendMode(SDL_Surface *surface, unsigned int blendMode)`.
+    /// `.BLEND` from the start for a format with alpha. SDL's error for one of
+    /// `compose_custom_blend_mode`.
+    #[main_thread]
+    pub fn set_blend_mode(&mut self, mode: BlendMode) !-> void {
+        self.check()
+        if !native::SDL_SetSurfaceBlendMode(m, mode.value) {
+            return error("SDL_SetSurfaceBlendMode: {}", get_error())
+        }
+    }
+
+    /// Get the blend mode used for blit operations.
+    ///
+    /// The library's `SDL_GetSurfaceBlendMode`: `bool SDL_GetSurfaceBlendMode(SDL_Surface *surface, unsigned int *blendMode)`.
+    #[main_thread]
+    pub fn blend_mode(&self) -> BlendMode {
+        self.check()
+        let mut mode: u32 = 0
+        native::SDL_GetSurfaceBlendMode(m, &mut mode)
+        return BlendMode{ value: mode }
+    }
+
+    /// Set the clipping rectangle for a surface.
+    ///
+    /// The library's `SDL_SetSurfaceClipRect`: `bool SDL_SetSurfaceClipRect(SDL_Surface *surface, const SDL_Rect *rect)`.
+    /// Whether it meets the surface; `none` clips to the whole surface.
+    #[main_thread]
+    pub fn set_clip_rect(&mut self, rect: Rect?) -> bool {
+        self.check()
+        if let r = rect {
+            let c = rect_to_c(within_reach(r))
+            return native::SDL_SetSurfaceClipRect(m, &c)
+        }
+        return native::SDL_SetSurfaceClipRect(m, null)
+    }
+
+    /// Get the clipping rectangle for a surface.
+    ///
+    /// The library's `SDL_GetSurfaceClipRect`: `bool SDL_GetSurfaceClipRect(SDL_Surface *surface, SDL_Rect *rect)`.
+    #[main_thread]
+    pub fn clip_rect(&self) -> Rect {
+        self.check()
+        let mut c = native::SDL_Rect{ x: 0, y: 0, w: 0, h: 0 }
+        native::SDL_GetSurfaceClipRect(m, &mut c)
+        return rect_from_c(c)
+    }
+
+    /// Flip a surface vertically or horizontally.
+    ///
+    /// The library's `SDL_FlipSurface`: `bool SDL_FlipSurface(SDL_Surface *surface, SDL_FlipMode flip)`.
+    #[main_thread]
+    pub fn flip(&mut self, mode: FlipMode) !-> void {
+        self.check()
+        if !native::SDL_FlipSurface(m, flip_mode_to_c(mode)) {
+            return error("SDL_FlipSurface: {}", get_error())
+        }
+    }
+
+    /// Return a copy of a surface rotated clockwise a number of degrees.
+    ///
+    /// The library's `SDL_RotateSurface`: `SDL_Surface *SDL_RotateSurface(SDL_Surface *surface, float angle)`.
+    /// `angle` in degrees, clockwise. The copy is large enough for the turned picture, its
+    /// corners clear.
+    #[main_thread]
+    pub fn rotated(&self, angle: f32) !-> Surface {
+        self.check()
+        if !angle.is_finite() {
+            return error("SDL_RotateSurface: an angle of {}", angle)
+        }
+        self.has_rgb("SDL_RotateSurface") or return
+        return own_surface(native::SDL_RotateSurface(m, angle), "SDL_RotateSurface")
+    }
+
+    /// Creates a new surface identical to the existing surface.
+    ///
+    /// The library's `SDL_DuplicateSurface`: `SDL_Surface *SDL_DuplicateSurface(SDL_Surface *surface)`.
+    /// Without its alternate images.
+    #[main_thread]
+    pub fn duplicate(&self) !-> Surface {
+        self.check()
+        return own_surface(native::SDL_DuplicateSurface(m), "SDL_DuplicateSurface")
+    }
+
+    /// Creates a new surface identical to the existing surface, scaled to the desired size.
+    ///
+    /// The library's `SDL_ScaleSurface`: `SDL_Surface *SDL_ScaleSurface(SDL_Surface *surface, int width, int height, SDL_ScaleMode scaleMode)`.
+    #[main_thread]
+    pub fn scaled(&self, w: i32, h: i32, mode: ScaleMode) !-> Surface {
+        self.check()
+        return own_surface(native::SDL_ScaleSurface(m, w, h, scale_mode_to_c(mode)), "SDL_ScaleSurface")
+    }
+
+    /// Copy an existing surface to a new surface of the specified format.
+    ///
+    /// The library's `SDL_ConvertSurface`: `SDL_Surface *SDL_ConvertSurface(SDL_Surface *surface, SDL_PixelFormat format)`.
+    /// A copy in another format. A camera's `.MJPG` picture is read so.
+    #[main_thread]
+    pub fn convert(&self, format: PixelFormat) !-> Surface {
+        self.check()
+        if native::SDL_SurfaceHasColorKey(m) {
+            keeps_key("SDL_ConvertSurface", format) or return
+        }
+        return own_surface(native::SDL_ConvertSurface(m, pixel_format_to_c(format)), "SDL_ConvertSurface")
+    }
+
+    /// Copy an existing surface to a new surface of the specified format and colorspace.
+    ///
+    /// The library's `SDL_ConvertSurfaceAndColorspace`: `SDL_Surface *SDL_ConvertSurfaceAndColorspace(SDL_Surface *surface, SDL_PixelFormat format, SDL_Palette *palette, SDL_Colorspace colorspace, unsigned int props)`.
+    /// A copy in another format and colorspace, the nearest of `palette`'s colours if the
+    /// format has one.
+    #[main_thread]
+    pub fn convert_with(
+        &self,
+        format: PixelFormat,
+        palette: (&Palette)?,
+        colorspace: Colorspace
+    ) !-> Surface {
+        self.check()
+        if native::SDL_SurfaceHasColorKey(m) {
+            keeps_key("SDL_ConvertSurfaceAndColorspace", format) or return
+        }
+        let mut p: ^mut native::SDL_Palette = null
+        if let q = palette {
+            // SDL counts who has a palette, so the copy keeps it.
+            p = unsafe {
+                q.m as ^mut native::SDL_Palette
+            }
+        }
+        return own_surface(native::SDL_ConvertSurfaceAndColorspace(m, pixel_format_to_c(format), p, colorspace_to_c(colorspace), 0), "SDL_ConvertSurfaceAndColorspace")
+    }
+
+    /// Premultiply the alpha in a surface.
+    ///
+    /// The library's `SDL_PremultiplySurfaceAlpha`: `bool SDL_PremultiplySurfaceAlpha(SDL_Surface *surface, bool linear)`.
+    /// Each colour multiplied by its alpha, for `.BLEND_PREMULTIPLIED`; in linear light if
+    /// `linear`.
+    #[main_thread]
+    pub fn premultiply_alpha(&mut self, linear: bool) !-> void {
+        self.check()
+        self.has_rgb("SDL_PremultiplySurfaceAlpha") or return
+        if !native::SDL_PremultiplySurfaceAlpha(m, linear) {
+            return error("SDL_PremultiplySurfaceAlpha: {}", get_error())
+        }
+    }
+
+    /// Clear a surface with a specific color, with floating point precision.
+    ///
+    /// The library's `SDL_ClearSurface`: `bool SDL_ClearSurface(SDL_Surface *surface, float r, float g, float b, float a)`.
+    /// All of it, whatever the clip rectangle and the blend mode.
+    #[main_thread]
+    pub fn clear(&mut self, c: FColor) !-> void {
+        self.check()
+        if !native::SDL_ClearSurface(m, c.r, c.g, c.b, c.a) {
+            return error("SDL_ClearSurface: {}", get_error())
+        }
+    }
+
+    /// Perform a fast fill of a rectangle with a specific color.
+    ///
+    /// The library's `SDL_FillSurfaceRect`: `bool SDL_FillSurfaceRect(SDL_Surface *dst, const SDL_Rect *rect, unsigned int color)`.
+    /// `none` fills all the clip rectangle has; `color` is a pixel's number, `map_rgba`'s.
+    #[main_thread]
+    pub fn fill_rect(&mut self, rect: Rect?, color: u32) !-> void {
+        self.check()
+        self.has_rgb("SDL_FillSurfaceRect") or return
+        let ok = if let r = rect {
+            let c = rect_to_c(within_reach(r))
+            native::SDL_FillSurfaceRect(m, &c, color)
+        } else {
+            native::SDL_FillSurfaceRect(m, null, color)
+        }
+        if !ok {
+            return error("SDL_FillSurfaceRect: {}", get_error())
+        }
+    }
+
+    /// Perform a fast fill of a set of rectangles with a specific color.
+    ///
+    /// The library's `SDL_FillSurfaceRects`: `bool SDL_FillSurfaceRects(SDL_Surface *dst, const SDL_Rect *rects, int count, unsigned int color)`.
+    #[main_thread]
+    pub fn fill_rects(&mut self, rects: &[]Rect, color: u32) !-> void {
+        self.check()
+        self.has_rgb("SDL_FillSurfaceRects") or return
+        if rects.len == 0 {
+            return
+        }
+        let mut c = List<native::SDL_Rect>()
+        for r in rects {
+            c.push(rect_to_c(within_reach(r)))
+        }
+        if !native::SDL_FillSurfaceRects(m, &c[0], count_of(c.len()), color) {
+            return error("SDL_FillSurfaceRects: {}", get_error())
+        }
+    }
+
+    /// Performs a fast blit from the source surface to the destination surface with clipping.
+    ///
+    /// The library's `SDL_BlitSurface`: `bool SDL_BlitSurface(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect)`.
+    /// This surface, or `src` of it, onto `dst` with its corner at `at`, or at `dst`'s own if
+    /// `none`, clipped to `dst`'s clip rectangle.
+    #[main_thread]
+    pub fn blit(&self, src: Rect?, dst: &mut Surface, at: Vec2i?) !-> void {
+        self.check()
+        dst.check()
+        self.has_rgb("SDL_BlitSurface") or return
+        dst.has_rgb("SDL_BlitSurface") or return
+        let to = at or Vec2i{ x: 0, y: 0 }
+        let s = rect_to_c(self.part(src))
+        let d = rect_to_c(within_reach(Rect{ x: to.x, y: to.y, w: 0, h: 0 }))
+        if !native::SDL_BlitSurface(m, &s, dst.m, &d) {
+            return error("SDL_BlitSurface: {}", get_error())
+        }
+    }
+
+    /// Perform a scaled blit to a destination surface, which may be of a different format.
+    ///
+    /// The library's `SDL_BlitSurfaceScaled`: `bool SDL_BlitSurfaceScaled(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect, SDL_ScaleMode scaleMode)`.
+    /// This surface, or `src` of it, stretched onto `to` of `dst`, or all of it if `none`.
+    #[main_thread]
+    pub fn blit_scaled(&self, src: Rect?, dst: &mut Surface, to: Rect?, mode: ScaleMode) !-> void {
+        self.check()
+        dst.check()
+        self.has_rgb("SDL_BlitSurfaceScaled") or return
+        dst.has_rgb("SDL_BlitSurfaceScaled") or return
+        let s = rect_to_c(self.small_part("SDL_BlitSurfaceScaled", src) or return)
+        let d = rect_to_c(dst.small_part("SDL_BlitSurfaceScaled", to) or return)
+        if !native::SDL_BlitSurfaceScaled(m, &s, dst.m, &d, scale_mode_to_c(mode)) {
+            return error("SDL_BlitSurfaceScaled: {}", get_error())
+        }
+    }
+
+    /// Perform a tiled blit to a destination surface, which may be of a different format.
+    ///
+    /// The library's `SDL_BlitSurfaceTiled`: `bool SDL_BlitSurfaceTiled(SDL_Surface *src, const SDL_Rect *srcrect, SDL_Surface *dst, const SDL_Rect *dstrect)`.
+    /// This surface, or `src` of it, over and over, to fill `to` of `dst`, or all of it.
+    #[main_thread]
+    pub fn blit_tiled(&self, src: Rect?, dst: &mut Surface, to: Rect?) !-> void {
+        self.check()
+        dst.check()
+        self.has_rgb("SDL_BlitSurfaceTiled") or return
+        dst.has_rgb("SDL_BlitSurfaceTiled") or return
+        // SDL divides by the size of what it repeats.
+        let part = self.part(src).intersect(self.part(none)) or return
+        let s = rect_to_c(part)
+        let d = rect_to_c(dst.part(to))
+        if !native::SDL_BlitSurfaceTiled(m, &s, dst.m, &d) {
+            return error("SDL_BlitSurfaceTiled: {}", get_error())
+        }
+    }
+
+    /// Perform a scaled and tiled blit to a destination surface, which may be of a different
+    /// format.
+    ///
+    /// The library's `SDL_BlitSurfaceTiledWithScale`: `bool SDL_BlitSurfaceTiledWithScale(SDL_Surface *src, const SDL_Rect *srcrect, float scale, SDL_ScaleMode scaleMode, SDL_Surface *dst, const SDL_Rect *dstrect)`.
+    /// As `blit_tiled`, each copy `scale` times as large. Made here of `blit_scaled`s cut to
+    /// `to`: SDL's own reads outside of a surface where the last copy has room for less than a
+    /// pixel of it.
+    #[main_thread]
+    pub fn blit_tiled_with_scale(
+        &self,
+        src: Rect?,
+        scale: f32,
+        mode: ScaleMode,
+        dst: &mut Surface,
+        to: Rect?
+    ) !-> void {
+        self.check()
+        dst.check()
+        self.has_rgb("SDL_BlitSurfaceTiledWithScale") or return
+        dst.has_rgb("SDL_BlitSurfaceTiledWithScale") or return
+        let part = self.part(src).intersect(self.part(none)) or return
+        // SDL divides by the size of a copy, in whole pixels.
+        if !(part.w as f32 * scale >= 1.0 && part.h as f32 * scale >= 1.0 && scale <= 65536.0) {
+            return error("SDL_BlitSurfaceTiledWithScale: {} by {} at a scale of {}", part.w, part.h, scale)
+        }
+        let into = dst.part(to).intersect(dst.clip_rect()) or return
+        let w = (part.w as f32 * scale).round() as i32
+        let h = (part.h as f32 * scale).round() as i32
+        let s = rect_to_c(part)
+        let clip = rect_to_c(dst.clip_rect())
+        let inside = rect_to_c(into)
+        native::SDL_SetSurfaceClipRect(dst.m, &inside)
+        let mut ok = true
+        let mut y = into.y
+        while ok && y < into.y + into.h {
+            let mut x = into.x
+            while ok && x < into.x + into.w {
+                let d = native::SDL_Rect{ x: x, y: y, w: w, h: h }
+                ok = native::SDL_BlitSurfaceScaled(m, &s, dst.m, &d, scale_mode_to_c(mode))
+                x += w
+            }
+            y += h
+        }
+        native::SDL_SetSurfaceClipRect(dst.m, &clip)
+        if !ok {
+            return error("SDL_BlitSurfaceTiledWithScale: {}", get_error())
+        }
+    }
+
+    /// Perform a scaled blit using the 9-grid algorithm to a destination surface, which may be
+    /// of a different format.
+    ///
+    /// The library's `SDL_BlitSurface9Grid`: `bool SDL_BlitSurface9Grid(SDL_Surface *src, const SDL_Rect *srcrect, int left_width, int right_width, int top_height, int bottom_height, float scale, SDL_ScaleMode scaleMode, SDL_Surface *dst, const SDL_Rect *dstrect)`.
+    /// A frame: `src`'s corners, as wide as `left` and `right` and as high as `top` and
+    /// `bottom`, are drawn `scale` times as large, and what is between them stretched to fill
+    /// `to`. A `scale` of 0 is 1.
+    #[main_thread]
+    pub fn blit_9grid(
+        &self,
+        src: Rect?,
+        left: i32,
+        right: i32,
+        top: i32,
+        bottom: i32,
+        scale: f32,
+        mode: ScaleMode,
+        dst: &mut Surface,
+        to: Rect?
+    ) !-> void {
+        self.check()
+        dst.check()
+        self.has_rgb("SDL_BlitSurface9Grid") or return
+        dst.has_rgb("SDL_BlitSurface9Grid") or return
+        let mut most = left
+        for v in [right, top, bottom] {
+            if v > most {
+                most = v
+            }
+        }
+        // SDL multiplies them in C's `int`. A NaN is an error too.
+        if left < 0 || right < 0 || top < 0 || bottom < 0 || !(scale >= 0.0 && most as f32 * scale <= MOST as f32) || most > MOST {
+            return error("SDL_BlitSurface9Grid: corners of {}, {}, {} and {} at a scale of {}", left, right, top, bottom, scale)
+        }
+        let s = rect_to_c(self.small_part("SDL_BlitSurface9Grid", src) or return)
+        let d = rect_to_c(dst.small_part("SDL_BlitSurface9Grid", to) or return)
+        if !native::SDL_BlitSurface9Grid(m, &s, left, right, top, bottom, scale, scale_mode_to_c(mode), dst.m, &d) {
+            return error("SDL_BlitSurface9Grid: {}", get_error())
+        }
+    }
+
+    /// Retrieves a single pixel from a surface.
+    ///
+    /// The library's `SDL_ReadSurfacePixel`: `bool SDL_ReadSurfacePixel(SDL_Surface *surface, int x, int y, unsigned char *r, unsigned char *g, unsigned char *b, unsigned char *a)`.
+    /// SDL's error for a place that is not on the surface.
+    #[main_thread]
+    pub fn read_pixel(&self, x: i32, y: i32) !-> Color {
+        self.check()
+        self.has_bytes("SDL_ReadSurfacePixel") or return
+        let mut c = Color{ r: 0, g: 0, b: 0 }
+        if !native::SDL_ReadSurfacePixel(m, x, y, &mut c.r, &mut c.g, &mut c.b, &mut c.a) {
+            return error("SDL_ReadSurfacePixel: {}", get_error())
+        }
+        return c
+    }
+
+    /// Retrieves a single pixel from a surface.
+    ///
+    /// The library's `SDL_ReadSurfacePixelFloat`: `bool SDL_ReadSurfacePixelFloat(SDL_Surface *surface, int x, int y, float *r, float *g, float *b, float *a)`.
+    /// SDL's error for a place that is not on the surface.
+    #[main_thread]
+    pub fn read_pixel_float(&self, x: i32, y: i32) !-> FColor {
+        self.check()
+        self.has_bytes("SDL_ReadSurfacePixelFloat") or return
+        let mut c = FColor{ r: 0.0, g: 0.0, b: 0.0 }
+        if !native::SDL_ReadSurfacePixelFloat(m, x, y, &mut c.r, &mut c.g, &mut c.b, &mut c.a) {
+            return error("SDL_ReadSurfacePixelFloat: {}", get_error())
+        }
+        return c
+    }
+
+    /// Writes a single pixel to a surface.
+    ///
+    /// The library's `SDL_WriteSurfacePixel`: `bool SDL_WriteSurfacePixel(SDL_Surface *surface, int x, int y, unsigned char r, unsigned char g, unsigned char b, unsigned char a)`.
+    /// SDL's error for a place that is not on the surface.
+    #[main_thread]
+    pub fn write_pixel(&mut self, x: i32, y: i32, c: Color) !-> void {
+        self.check()
+        self.has_bytes("SDL_WriteSurfacePixel") or return
+        self.has_rgb("SDL_WriteSurfacePixel") or return
+        if !native::SDL_WriteSurfacePixel(m, x, y, c.r, c.g, c.b, c.a) {
+            return error("SDL_WriteSurfacePixel: {}", get_error())
+        }
+    }
+
+    /// Writes a single pixel to a surface.
+    ///
+    /// The library's `SDL_WriteSurfacePixelFloat`: `bool SDL_WriteSurfacePixelFloat(SDL_Surface *surface, int x, int y, float r, float g, float b, float a)`.
+    /// SDL's error for a place that is not on the surface.
+    #[main_thread]
+    pub fn write_pixel_float(&mut self, x: i32, y: i32, c: FColor) !-> void {
+        self.check()
+        self.has_bytes("SDL_WriteSurfacePixelFloat") or return
+        self.has_rgb("SDL_WriteSurfacePixelFloat") or return
+        if !native::SDL_WriteSurfacePixelFloat(m, x, y, c.r, c.g, c.b, c.a) {
+            return error("SDL_WriteSurfacePixelFloat: {}", get_error())
+        }
+    }
+
+    /// `rect`, or all of the surface.
+    fn part(&self, rect: Rect?) -> Rect {
+        return within_reach(rect or Rect{ x: 0, y: 0, w: self.w(), h: self.h() })
+    }
+
+    /// `part`, for what SDL stretches, multiplying two of its numbers in C's `int`; an error
+    /// for one too large for that.
+    fn small_part(&self, what: &str, rect: Rect?) !-> Rect {
+        let r = self.part(rect)
+        if r.x < -MOST || r.y < -MOST || r.x > MOST || r.y > MOST || r.w > MOST || r.h > MOST {
+            return error("{}: {} by {} at ({}, {}), and SDL stretches up to {}", what, r.w, r.h, r.x, r.y, MOST)
+        }
+        return r
+    }
+
+    /// An error for a format whose brightness and colours are apart: see the top of this file.
+    pub(module) fn has_rgb(&self, what: &str) !-> void {
+        if is_fourcc(self.format()) {
+            return error("{}: a .{} surface; `convert` it first", what, self.format().name())
+        }
+    }
+
+    /// An error for a format with several pixels to the byte, of which SDL gives the first.
+    pub(module) fn has_bytes(&self, what: &str) !-> void {
+        let f = self.format()
+        if !is_fourcc(f) && (f as u32 & 0xff) == 0 {
+            return error("{}: a .{} surface, with pixels smaller than a byte; `convert` it first", what, f.name())
+        }
+    }
+}
+
+impl Drop for Surface {
+    /// Free a surface.
+    ///
+    /// The library's `SDL_DestroySurface`: `void SDL_DestroySurface(SDL_Surface *surface)`.
+    #[main_thread]
+    fn drop(&mut self) {
+        // Memory alone, SDL's allocator's, which `quit` leaves as it is; a lent one is freed
+        // by whoever lent it.
+        if !m_lent {
+            native::SDL_DestroySurface(m)
+        }
+    }
+}
+
+/// A surface SDL made for the caller, or its error.
+#[main_thread]
+pub(module) fn own_surface(p: ^mut native::SDL_Surface, what: &str) !-> Surface {
+    if p == null {
+        return error("{}: {}", what, get_error())
+    }
+    // The caller's to destroy.
+    let s = unsafe {
+        Surface{ m: p, m_made: era(.CORE), m_lent: false }
+    }
+    if s.w() < 1 || s.h() < 1 {
+        // `s` frees it. SDL divides by the size of what it converts.
+        return error("{}: a surface of {} by {}", what, s.w(), s.h())
+    }
+    if is_indexed(s.format()) && native::SDL_GetSurfacePalette(p) == null {
+        // SDL reads the palette of such a surface without asking whether it has one.
+        native::SDL_CreateSurfacePalette(p)
+    }
+    return s
+}
+
+/// The largest side and place SDL stretches: the product of two is still an `int`.
+const MOST: i32 = 32767
+
+/// An error for a format that SDL cannot give a colour key, which it keeps in four bytes and,
+/// as it converts one, writes as many as a pixel has.
+pub(module) fn keeps_key(what: &str, format: PixelFormat) !-> void {
+    if !is_fourcc(format) && (format as u32 & 0xff) > 4 {
+        return error("{}: a colour key in .{}, whose pixels are larger than one", what, format.name())
+    }
+}
+
+/// A surface SDL read from `file`, or its error.
+#[main_thread]
+fn loaded_surface(p: ^mut native::SDL_Surface, file: &cstr) !-> Surface {
+    return own_surface(p, file as &str)
+}
+
+/// A surface that whoever lends it frees, after this one is gone.
+#[main_thread]
+pub(module) fn lent_surface(p: ^mut native::SDL_Surface) -> Surface {
+    // `m_lent`: its drop leaves it to its owner, which the caller's signature says is alive.
+    return unsafe {
+        Surface{ m: p, m_made: era(.CORE), m_lent: true }
+    }
+}

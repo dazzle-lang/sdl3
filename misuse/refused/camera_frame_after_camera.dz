@@ -1,0 +1,17 @@
+// error[DZ0413]
+#[main_thread]
+fn end(_x: sdl::Camera) {}
+
+#[main_thread]
+fn run() !-> void {
+    let c = sdl::Camera::open(1, none) or return
+    let f = c.acquire_frame() or return
+    end(c)
+    println!("{}", f.surface().w())
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

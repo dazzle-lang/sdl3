@@ -6,7 +6,7 @@
 // destroyed when it is dropped, and holds what the program sets. A group SDL lends, such as
 // `Window::properties`, is destroyed with what it belongs to; the program may read all of it
 // and add values of its own, but not change SDL's, whose names begin `"SDL."`: SDL reads
-// them back and trusts them.
+// them back and trusts them. A surface's, `"SDL.surface."`, are the program's to set.
 //
 // A value is text, a number, a float or a bool. One that is a pointer is not given out, nor
 // taken, since nothing could say what it points to or for how long: `type_of` says
@@ -203,8 +203,10 @@ pub struct Properties {
     }
 
     /// Whether `name` is one the program may not change here.
+    /// A surface's are not SDL's own: they say more about the picture, and SDL checks them.
     fn is_sdl_s(&self, name: &cstr) -> bool {
-        return !m_owned && text_of(name).starts_with("SDL.")
+        let n = text_of(name)
+        return !m_owned && n.starts_with("SDL.") && !n.starts_with("SDL.surface.")
     }
 
     #[main_thread]

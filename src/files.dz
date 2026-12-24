@@ -342,7 +342,6 @@ impl Drop for Storage {
     }
 }
 
-#[main_thread]
 fn storage(p: ^mut native::SDL_Storage, what: &str) !-> Storage {
     if p == null {
         return error("{}: {}", what, get_error())

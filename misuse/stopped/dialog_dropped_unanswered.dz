@@ -1,0 +1,18 @@
+// ends well
+// The answer comes when the program has let go of the dialog.
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_RENDER_DRIVER, "software")
+    sdl::init(.{ .VIDEO }) or return
+    let _ = sdl::show_open_file_dialog(none, &[], none, false) or return
+    sdl::delay(1500)
+    sdl::pump_events()
+    sdl::quit()
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

@@ -760,6 +760,9 @@ struct Feeder {
     pub(module) stream: ^mut native::SDL_AudioStream
     pub(module) made:   u64
     pub(module) buffer: List<f32>
+    /// While `AudioSource::with` runs. The lock alone says so where sound has its own thread;
+    /// in a browser there is none, and a wait inside of `with` would let `feed` in.
+    pub(module) held: bool
 
     /// Fills `buffer`.
     pub(module) virtual fn fill(&mut self) kills self
@@ -815,6 +818,9 @@ fn feed(userdata: ^mut void, stream: ^mut native::SDL_AudioStream, additional: i
     let feeder = unsafe {
         userdata as ^mut Feeder or return
     }
+    if feeder.held {
+        return
+    }
     // New samples are 0, which is silence, for a function that fills fewer.
     feeder.buffer.clear()
     feeder.buffer.resize(additional as usize / 4)
@@ -855,10 +861,12 @@ pub struct AudioSource<S: Send> {
     #[main_thread]
     pub fn with(&mut self, f: view fn(state: &mut S) kills state) kills self {
         m_stream.lock()
-        // `m_feeder` is this source's own `FeederOf<S>`, and the lock keeps `feed` from it.
+        // `m_feeder` is this source's own `FeederOf<S>`, never null, and the lock keeps `feed`
+        // from it.
         unsafe {
-            let feeder = m_feeder as ^mut FeederOf<S> or return
-            f(&mut feeder.state)
+            m_feeder[0].held = true
+            f(&mut (m_feeder as ^mut FeederOf<S>)[0].state)
+            m_feeder[0].held = false
         }
         m_stream.unlock()
     }
@@ -883,7 +891,7 @@ pub fn open_audio_source<S: Send>(
     stream.m_fed = true
     // A new box is no other's, and adding it to the list moves no other box.
     unsafe {
-        FEEDERS.all.push(Box<FeederOf<S>>(FeederOf<S>{ stream: stream.live(), made: era(.AUDIO), buffer: List<f32>(), state: state, f: f }))
+        FEEDERS.all.push(Box<FeederOf<S>>(FeederOf<S>{ stream: stream.live(), made: era(.AUDIO), buffer: List<f32>(), held: false, state: state, f: f }))
     }
     let last = FEEDERS.all.last() or unreachable
     let p = last.ptr()

@@ -1,0 +1,21 @@
+// error[DZ0413]
+#[main_thread]
+fn end(_x: sdl::Texture) {}
+
+#[main_thread]
+fn run() !-> void {
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    let r = sdl::Renderer::create(&w) or return
+    let mut t = r.create_texture(.ABGR8888, .STREAMING, 8, 8) or return
+
+    let u = r.create_texture(.ABGR8888, .STREAMING, 8, 8) or return
+    let mut l = t.lock(none) or return
+    end(replace(&mut t, u))
+    l.pixels()[0] = 1
+}
+
+fn main() {
+    run() or {
+        ignore
+    }
+}

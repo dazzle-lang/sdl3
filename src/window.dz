@@ -17,8 +17,6 @@
 // `SDL_UpdateWindowSurfaceRects`, `SDL_DestroyWindowSurface`, `SDL_SetWindowSurfaceVSync`,
 // `SDL_GetWindowSurfaceVSync`: the surface SDL lends is freed when the window is resized,
 // which no type here could say.
-// Not bound: `SDL_SetWindowIcon`, `SDL_SetWindowShape`: each takes an `SDL_Surface`, bound
-// in 0.2.
 // Not bound: `SDL_SetWindowHitTest`: SDL calls the test from the system's own message loop,
 // with a pointer it keeps.
 // Not bound: `SDL_GL_LoadLibrary`, `SDL_GL_UnloadLibrary`: the first window made with
@@ -195,6 +193,37 @@ pub struct Window {
     #[main_thread]
     pub fn title(&self) -> String {
         return text_of(native::SDL_GetWindowTitle(self.live()))
+    }
+
+    /// Set the icon for a window.
+    ///
+    /// The library's `SDL_SetWindowIcon`: `bool SDL_SetWindowIcon(SDL_Window *window, SDL_Surface *icon)`.
+    /// Copied. `icon`'s alternate images are for displays of high density. SDL's error where a
+    /// window has none, as on Wayland without a program's own `.desktop` file.
+    #[main_thread]
+    pub fn set_icon(&self, icon: &Surface) !-> void {
+        icon.check()
+        if !native::SDL_SetWindowIcon(self.live(), icon.m) {
+            return error("SDL_SetWindowIcon: {}", get_error())
+        }
+    }
+
+    /// Set the shape of a transparent window.
+    ///
+    /// The library's `SDL_SetWindowShape`: `bool SDL_SetWindowShape(SDL_Window *window, SDL_Surface *shape)`.
+    /// The window is where `shape` is not clear, and the mouse goes through where it is;
+    /// `none` for all of it again. The window was made with `.TRANSPARENT`. Copied.
+    #[main_thread]
+    pub fn set_shape(&self, shape: (&Surface)?) !-> void {
+        let ok = if let &s = shape {
+            s.check()
+            native::SDL_SetWindowShape(self.live(), s.m)
+        } else {
+            native::SDL_SetWindowShape(self.live(), null)
+        }
+        if !ok {
+            return error("SDL_SetWindowShape: {}", get_error())
+        }
     }
 
     /// Request that the window's position be set.

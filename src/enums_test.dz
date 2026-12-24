@@ -903,6 +903,144 @@ fn sandbox_is_sdl_s() {
 }
 
 #[test]
+fn colorspace_is_sdl_s() {
+    assert(Colorspace::UNKNOWN as i64 == native::SDL_COLORSPACE_UNKNOWN as i64)
+    assert(Colorspace::SRGB as i64 == native::SDL_COLORSPACE_SRGB as i64)
+    assert(Colorspace::SRGB_LINEAR as i64 == native::SDL_COLORSPACE_SRGB_LINEAR as i64)
+    assert(Colorspace::HDR10 as i64 == native::SDL_COLORSPACE_HDR10 as i64)
+    assert(Colorspace::JPEG as i64 == native::SDL_COLORSPACE_JPEG as i64)
+    assert(Colorspace::BT601_LIMITED as i64 == native::SDL_COLORSPACE_BT601_LIMITED as i64)
+    assert(Colorspace::BT601_FULL as i64 == native::SDL_COLORSPACE_BT601_FULL as i64)
+    assert(Colorspace::BT709_LIMITED as i64 == native::SDL_COLORSPACE_BT709_LIMITED as i64)
+    assert(Colorspace::BT709_FULL as i64 == native::SDL_COLORSPACE_BT709_FULL as i64)
+    assert(Colorspace::BT2020_LIMITED as i64 == native::SDL_COLORSPACE_BT2020_LIMITED as i64)
+    assert(Colorspace::BT2020_FULL as i64 == native::SDL_COLORSPACE_BT2020_FULL as i64)
+}
+
+#[test]
+fn scale_mode_is_sdl_s() {
+    assert(ScaleMode::INVALID as i64 == native::SDL_SCALEMODE_INVALID as i64)
+    assert(ScaleMode::NEAREST as i64 == native::SDL_SCALEMODE_NEAREST as i64)
+    assert(ScaleMode::LINEAR as i64 == native::SDL_SCALEMODE_LINEAR as i64)
+    assert(ScaleMode::PIXELART as i64 == native::SDL_SCALEMODE_PIXELART as i64)
+}
+
+#[test]
+fn flip_mode_is_sdl_s() {
+    assert(FlipMode::NONE as i64 == native::SDL_FLIP_NONE as i64)
+    assert(FlipMode::HORIZONTAL as i64 == native::SDL_FLIP_HORIZONTAL as i64)
+    assert(FlipMode::VERTICAL as i64 == native::SDL_FLIP_VERTICAL as i64)
+    assert(FlipMode::HORIZONTAL_AND_VERTICAL as i64 == native::SDL_FLIP_HORIZONTAL_AND_VERTICAL as i64)
+}
+
+#[test]
+fn blend_operation_is_sdl_s() {
+    assert(BlendOperation::ADD as i64 == native::SDL_BLENDOPERATION_ADD as i64)
+    assert(BlendOperation::SUBTRACT as i64 == native::SDL_BLENDOPERATION_SUBTRACT as i64)
+    assert(BlendOperation::REV_SUBTRACT as i64 == native::SDL_BLENDOPERATION_REV_SUBTRACT as i64)
+    assert(BlendOperation::MINIMUM as i64 == native::SDL_BLENDOPERATION_MINIMUM as i64)
+    assert(BlendOperation::MAXIMUM as i64 == native::SDL_BLENDOPERATION_MAXIMUM as i64)
+}
+
+#[test]
+fn blend_factor_is_sdl_s() {
+    assert(BlendFactor::ZERO as i64 == native::SDL_BLENDFACTOR_ZERO as i64)
+    assert(BlendFactor::ONE as i64 == native::SDL_BLENDFACTOR_ONE as i64)
+    assert(BlendFactor::SRC_COLOR as i64 == native::SDL_BLENDFACTOR_SRC_COLOR as i64)
+    assert(BlendFactor::ONE_MINUS_SRC_COLOR as i64 == native::SDL_BLENDFACTOR_ONE_MINUS_SRC_COLOR as i64)
+    assert(BlendFactor::SRC_ALPHA as i64 == native::SDL_BLENDFACTOR_SRC_ALPHA as i64)
+    assert(BlendFactor::ONE_MINUS_SRC_ALPHA as i64 == native::SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA as i64)
+    assert(BlendFactor::DST_COLOR as i64 == native::SDL_BLENDFACTOR_DST_COLOR as i64)
+    assert(BlendFactor::ONE_MINUS_DST_COLOR as i64 == native::SDL_BLENDFACTOR_ONE_MINUS_DST_COLOR as i64)
+    assert(BlendFactor::DST_ALPHA as i64 == native::SDL_BLENDFACTOR_DST_ALPHA as i64)
+    assert(BlendFactor::ONE_MINUS_DST_ALPHA as i64 == native::SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA as i64)
+}
+
+#[test]
+fn texture_access_is_sdl_s() {
+    assert(TextureAccess::STATIC as i64 == native::SDL_TEXTUREACCESS_STATIC as i64)
+    assert(TextureAccess::STREAMING as i64 == native::SDL_TEXTUREACCESS_STREAMING as i64)
+    assert(TextureAccess::TARGET as i64 == native::SDL_TEXTUREACCESS_TARGET as i64)
+}
+
+#[test]
+fn texture_address_mode_is_sdl_s() {
+    assert(TextureAddressMode::INVALID as i64 == native::SDL_TEXTURE_ADDRESS_INVALID as i64)
+    assert(TextureAddressMode::AUTO as i64 == native::SDL_TEXTURE_ADDRESS_AUTO as i64)
+    assert(TextureAddressMode::CLAMP as i64 == native::SDL_TEXTURE_ADDRESS_CLAMP as i64)
+    assert(TextureAddressMode::WRAP as i64 == native::SDL_TEXTURE_ADDRESS_WRAP as i64)
+}
+
+#[test]
+fn logical_presentation_is_sdl_s() {
+    assert(LogicalPresentation::DISABLED as i64 == native::SDL_LOGICAL_PRESENTATION_DISABLED as i64)
+    assert(LogicalPresentation::STRETCH as i64 == native::SDL_LOGICAL_PRESENTATION_STRETCH as i64)
+    assert(LogicalPresentation::LETTERBOX as i64 == native::SDL_LOGICAL_PRESENTATION_LETTERBOX as i64)
+    assert(LogicalPresentation::OVERSCAN as i64 == native::SDL_LOGICAL_PRESENTATION_OVERSCAN as i64)
+    assert(LogicalPresentation::INTEGER_SCALE as i64 == native::SDL_LOGICAL_PRESENTATION_INTEGER_SCALE as i64)
+}
+
+#[test]
+fn camera_position_is_sdl_s() {
+    assert(CameraPosition::UNKNOWN as i64 == native::SDL_CAMERA_POSITION_UNKNOWN as i64)
+    assert(CameraPosition::FRONT_FACING as i64 == native::SDL_CAMERA_POSITION_FRONT_FACING as i64)
+    assert(CameraPosition::BACK_FACING as i64 == native::SDL_CAMERA_POSITION_BACK_FACING as i64)
+}
+
+#[test]
+fn camera_permission_is_sdl_s() {
+    assert(CameraPermission::DENIED as i64 == native::SDL_CAMERA_PERMISSION_STATE_DENIED as i64)
+    assert(CameraPermission::PENDING as i64 == native::SDL_CAMERA_PERMISSION_STATE_PENDING as i64)
+    assert(CameraPermission::APPROVED as i64 == native::SDL_CAMERA_PERMISSION_STATE_APPROVED as i64)
+}
+
+#[test]
+fn pen_input_flags_is_sdl_s() {
+    assert(PenInputFlags::DOWN as i64 == native::SDL_PEN_INPUT_DOWN as i64)
+    assert(PenInputFlags::BUTTON_1 as i64 == native::SDL_PEN_INPUT_BUTTON_1 as i64)
+    assert(PenInputFlags::BUTTON_2 as i64 == native::SDL_PEN_INPUT_BUTTON_2 as i64)
+    assert(PenInputFlags::BUTTON_3 as i64 == native::SDL_PEN_INPUT_BUTTON_3 as i64)
+    assert(PenInputFlags::BUTTON_4 as i64 == native::SDL_PEN_INPUT_BUTTON_4 as i64)
+    assert(PenInputFlags::BUTTON_5 as i64 == native::SDL_PEN_INPUT_BUTTON_5 as i64)
+    assert(PenInputFlags::ERASER_TIP as i64 == native::SDL_PEN_INPUT_ERASER_TIP as i64)
+    assert(PenInputFlags::IN_PROXIMITY as i64 == native::SDL_PEN_INPUT_IN_PROXIMITY as u32 as i64)
+}
+
+#[test]
+fn pen_axis_is_sdl_s() {
+    assert(PenAxis::PRESSURE as i64 == native::SDL_PEN_AXIS_PRESSURE as i64)
+    assert(PenAxis::XTILT as i64 == native::SDL_PEN_AXIS_XTILT as i64)
+    assert(PenAxis::YTILT as i64 == native::SDL_PEN_AXIS_YTILT as i64)
+    assert(PenAxis::DISTANCE as i64 == native::SDL_PEN_AXIS_DISTANCE as i64)
+    assert(PenAxis::ROTATION as i64 == native::SDL_PEN_AXIS_ROTATION as i64)
+    assert(PenAxis::SLIDER as i64 == native::SDL_PEN_AXIS_SLIDER as i64)
+    assert(PenAxis::TANGENTIAL_PRESSURE as i64 == native::SDL_PEN_AXIS_TANGENTIAL_PRESSURE as i64)
+}
+
+#[test]
+fn pen_device_type_is_sdl_s() {
+    assert(PenDeviceType::INVALID as i64 == native::SDL_PEN_DEVICE_TYPE_INVALID as i64)
+    assert(PenDeviceType::UNKNOWN as i64 == native::SDL_PEN_DEVICE_TYPE_UNKNOWN as i64)
+    assert(PenDeviceType::DIRECT as i64 == native::SDL_PEN_DEVICE_TYPE_DIRECT as i64)
+    assert(PenDeviceType::INDIRECT as i64 == native::SDL_PEN_DEVICE_TYPE_INDIRECT as i64)
+}
+
+#[test]
+fn touch_device_type_is_sdl_s() {
+    assert(TouchDeviceType::INVALID as i64 == native::SDL_TOUCH_DEVICE_INVALID as i64)
+    assert(TouchDeviceType::DIRECT as i64 == native::SDL_TOUCH_DEVICE_DIRECT as i64)
+    assert(TouchDeviceType::INDIRECT_ABSOLUTE as i64 == native::SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE as i64)
+    assert(TouchDeviceType::INDIRECT_RELATIVE as i64 == native::SDL_TOUCH_DEVICE_INDIRECT_RELATIVE as i64)
+}
+
+#[test]
+fn file_dialog_type_is_sdl_s() {
+    assert(FileDialogType::OPEN_FILE as i64 == native::SDL_FILEDIALOG_OPENFILE as i64)
+    assert(FileDialogType::SAVE_FILE as i64 == native::SDL_FILEDIALOG_SAVEFILE as i64)
+    assert(FileDialogType::OPEN_FOLDER as i64 == native::SDL_FILEDIALOG_OPENFOLDER as i64)
+}
+
+#[test]
 fn keycode_is_sdl_s() {
     assert(Keycode::UNKNOWN.value as i64 == native::SDLK_UNKNOWN as i64)
     assert(Keycode::RETURN.value as i64 == native::SDLK_RETURN as i64)
@@ -1161,4 +1299,16 @@ fn keycode_is_sdl_s() {
     assert(Keycode::RMETA.value as i64 == native::SDLK_RMETA as i64)
     assert(Keycode::LHYPER.value as i64 == native::SDLK_LHYPER as i64)
     assert(Keycode::RHYPER.value as i64 == native::SDLK_RHYPER as i64)
+}
+
+#[test]
+fn blend_mode_is_sdl_s() {
+    assert(BlendMode::NONE.value as i64 == native::SDL_BLENDMODE_NONE as i64)
+    assert(BlendMode::BLEND.value as i64 == native::SDL_BLENDMODE_BLEND as i64)
+    assert(BlendMode::BLEND_PREMULTIPLIED.value as i64 == native::SDL_BLENDMODE_BLEND_PREMULTIPLIED as i64)
+    assert(BlendMode::ADD.value as i64 == native::SDL_BLENDMODE_ADD as i64)
+    assert(BlendMode::ADD_PREMULTIPLIED.value as i64 == native::SDL_BLENDMODE_ADD_PREMULTIPLIED as i64)
+    assert(BlendMode::MOD.value as i64 == native::SDL_BLENDMODE_MOD as i64)
+    assert(BlendMode::MUL.value as i64 == native::SDL_BLENDMODE_MUL as i64)
+    assert(BlendMode::INVALID.value as i64 == native::SDL_BLENDMODE_INVALID as i64)
 }

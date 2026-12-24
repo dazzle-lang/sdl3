@@ -1,0 +1,23 @@
+// ends well
+// The texture keeps both.
+#[main_thread]
+fn made() !-> sdl::Texture {
+    let w = sdl::Window::create("a", 64, 48, .{ .HIDDEN }) or return
+    let r = sdl::Renderer::create(&w) or return
+    return r.create_texture(.ABGR8888, .STATIC, 8, 8)
+}
+
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_VIDEO_DRIVER, "dummy")
+    sdl::set_hint(sdl::HINT_RENDER_DRIVER, "software")
+    sdl::init(.{ .VIDEO }) or return
+    let t = made() or return
+    t.set_alpha_mod(1)
+}
+
+fn main() {
+    run() or { e ->
+        println!("error: {}", e.message)
+    }
+}

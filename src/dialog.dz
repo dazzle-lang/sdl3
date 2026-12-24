@@ -1,0 +1,424 @@
+// The system's own windows for choosing files: `show_open_file_dialog` and its kin return at
+// once, and the answer comes later, while the program goes on.
+//
+//     let filters = [sdl::FileFilter{ name: "Pictures", pattern: "png;jpg" }]
+//     let dialog = sdl::show_open_file_dialog(&window, &filters, none, false) or return
+//     // in the loop, once a frame or at its `FileDialogEvent`:
+//     if !dialog.is_open() {
+//         if let a = dialog.answer() or return { for &file in a.files { println!("{}", file) } }
+//     }
+//
+// SDL answers by calling a function, on the main thread or on one of its own, at once, minutes
+// later or after `quit`. That function is this module's: it copies the answer into a `Pending`,
+// and the main thread reads it from there, so nothing of the program's runs on SDL's thread and
+// no handle of its is touched there. What SDL reads until it has answered, the filters and the
+// window, the `Pending` keeps.
+
+/// The library's `SDL_DialogFileFilter`: a kind of file a dialog offers.
+pub struct FileFilter {
+    /// `"Pictures"`.
+    pub name: String
+    /// The endings, `"png;jpg"`, or `"*"` for every file.
+    pub pattern: String
+}
+
+/// What a `FileDialog` was answered with.
+pub struct FileAnswer {
+    /// Whole paths; empty if the user chose none.
+    pub files: List<String>
+    /// Which of the filters was chosen, or `none` where the system does not say.
+    pub filter: usize?
+}
+
+/// The library's `SDL_UserEvent`, for a `FileDialog`: it has its answer.
+pub struct FileDialogEvent {
+    /// Nanoseconds on `get_ticks_ns`'s clock.
+    pub timestamp: u64
+    /// The dialog's `FileDialog::id`.
+    pub which: u32
+}
+
+/// How `show_file_dialog` shows one.
+pub view struct FileDialogOptions {
+    /// What it is in front of, and stops the user from using on some systems.
+    pub window: (&Window)? = none
+    /// The kinds of file it offers; not for folders.
+    pub filters: &[]FileFilter
+    /// Where it starts: a folder, or a file to have it chosen.
+    pub location: String? = none
+    /// Whether the user may choose more than one.
+    pub many:   bool = false
+    pub title:  String? = none
+    pub accept: String? = none
+    pub cancel: String? = none
+}
+
+/// What SDL's thread and the main one both reach, one at a time.
+struct Answer {
+    /// The program is still there to be told: not after `quit`, nor for a dropped dialog.
+    pub(module) awake: bool
+    /// SDL's call that shows it has returned. An answer before then needs no event.
+    pub(module) shown:    bool
+    pub(module) answered: bool
+    /// SDL's message, if it failed.
+    pub(module) failed: String?
+    pub(module) files:  List<String>
+    pub(module) filter: i32
+}
+
+/// A dialog SDL has a pointer to until it has answered.
+struct Pending {
+    pub(module) id: u32
+    /// SDL's number for a `FileDialogEvent`.
+    pub(module) event_type: u32
+    pub(module) answer:     Mutex<Answer>
+    /// SDL's thread is done with all of this. The last thing it writes, and nothing here goes
+    /// before it.
+    pub(module) finished: Atomic<bool>
+    // The rest is the main thread's.
+    /// A `FileDialog` has it.
+    pub(module) held:    bool
+    pub(module) window:  Rc<WindowHandle>
+    pub(module) texts:   List<FileFilter>
+    pub(module) filters: List<native::SDL_DialogFileFilter>
+}
+
+/// Every dialog that SDL has not answered or that a `FileDialog` has. In a static, and so on
+/// the heap, for what SDL's thread writes must not lie in another thread's scope.
+struct Dialogs {
+    pub(module) all:     List<Box<Pending>>
+    pub(module) last_id: u32
+}
+
+static DIALOGS: Dialogs = Dialogs{ all: List<Box<Pending>>(), last_id: 0 }
+
+/// SDL's number for a `FileDialogEvent`, 0 until a dialog is shown. An `Event` may be read off
+/// the main thread.
+static DIALOG_EVENT: Atomic<u32> = Atomic<u32>(0)
+
+impl Drop for Dialogs {
+    fn drop(&mut self) {
+        // The program is ending with these on the screen. SDL's thread may answer yet, so they
+        // are left to it, never freed.
+        loop {
+            let b = all.pop() or break
+            let mut waiting = false
+            if let &p = b {
+                p.answer.lock().get_mut().awake = false
+                waiting = !p.finished.load()
+            }
+            if waiting {
+                let mut kept = Rc<Kept>(Kept{ dialog: b, itself: null })
+                let again = kept.clone()
+                if let &mut k = kept {
+                    k.itself = again
+                }
+            }
+        }
+    }
+}
+
+/// A dialog nothing frees: it owns itself.
+struct Kept {
+    pub(module) dialog: Box<Pending>
+    pub(module) itself: Rc<Kept>
+}
+
+/// Frees the dialogs that neither SDL nor a `FileDialog` has any more.
+#[main_thread]
+fn sweep_dialogs() {
+    let mut i: usize = 0
+    loop {
+        if i >= DIALOGS.all.len() {
+            break
+        }
+        let done = if let &p = DIALOGS.all[i] {
+            !p.held && p.finished.load()
+        } else {
+            true
+        }
+        if done {
+            // No pointer to the box is left, and taking it away moves no other box.
+            unsafe {
+                DIALOGS.all.remove_at(i)
+            }
+        } else {
+            i += 1
+        }
+    }
+}
+
+/// For `quit`: no dialog tells of its answer from here on. Whether SDL has yet to answer one,
+/// for which its thread may be waiting.
+#[main_thread]
+pub(module) fn silence_dialogs() -> bool {
+    let mut waiting = false
+    for &b in DIALOGS.all {
+        if let &p = b {
+            // Waits for an answer that is being written.
+            p.answer.lock().get_mut().awake = false
+            if !p.finished.load() {
+                waiting = true
+            }
+        }
+    }
+    return waiting
+}
+
+/// Whether an event of SDL's is a dialog's.
+pub(module) fn is_dialog_event(event_type: u32) -> bool {
+    return event_type != 0 && event_type == DIALOG_EVENT.load()
+}
+
+/// SDL's `SDL_DialogFileCallback`, once for each dialog, on whatever thread.
+fn answered(userdata: ^mut void, filelist: ^^cstr, filter: i32) {
+    // The `Pending` `show_file_dialog` gave SDL, which stays until `finished`, set below.
+    let p = unsafe {
+        userdata as ^Pending or return
+    }
+    take_answer(p, filelist, filter)
+    p.finished.store(true)
+}
+
+/// Copies SDL's answer, and tells the program if it is waiting.
+fn take_answer(p: &Pending, filelist: ^^cstr, filter: i32) {
+    let mut held = p.answer.lock()
+    let a = held.get_mut()
+    if filelist == null {
+        a.failed = text_of(native::SDL_GetError())
+    } else {
+        let mut i: usize = 0
+        loop {
+            // SDL's list, which ends with a null.
+            let name = unsafe {
+                filelist[i]
+            }
+            if name == null {
+                break
+            }
+            let text = text_of(name)
+            // zenity's "nothing chosen" comes as one empty name.
+            if text.len() > 0 {
+                a.files.push(text)
+            }
+            i += 1
+        }
+    }
+    a.filter = filter
+    a.answered = true
+    if a.awake && a.shown {
+        tell(p.event_type, p.id)
+    }
+}
+
+/// Puts a `FileDialogEvent` in SDL's queue, which any thread may.
+fn tell(event_type: u32, id: u32) {
+    // All of SDL's union is plain bytes, and `user` is what its `type` says it holds.
+    unsafe {
+        let mut e: native::SDL_Event
+        e.user.type = event_type
+        e.user.timestamp = 0
+        e.user.windowID = 0
+        e.user.code = id as i32
+        e.user.data1 = null
+        e.user.data2 = null
+        native::SDL_PushEvent(&mut e)
+    }
+}
+
+/// Displays a dialog that lets the user select a file on their filesystem.
+///
+/// The library's `SDL_ShowOpenFileDialog`: `void SDL_ShowOpenFileDialog(void (*)(void *, const const char **, int) callback, void *userdata, SDL_Window *window, const SDL_DialogFileFilter *filters, int nfilters, const char *default_location, bool allow_many)`.
+/// To choose a file to open, or some if `many`; `location` is where it starts. As
+/// `show_file_dialog`.
+#[main_thread]
+pub fn show_open_file_dialog(
+    window: (&Window)?,
+    filters: &[]FileFilter,
+    location: String?,
+    many: bool
+) !-> FileDialog {
+    let o = FileDialogOptions{ window: window, filters: filters, location: location, many: many }
+    return show_file_dialog(.OPEN_FILE, &o)
+}
+
+/// Displays a dialog that lets the user choose a new or existing file on their filesystem.
+///
+/// The library's `SDL_ShowSaveFileDialog`: `void SDL_ShowSaveFileDialog(void (*)(void *, const const char **, int) callback, void *userdata, SDL_Window *window, const SDL_DialogFileFilter *filters, int nfilters, const char *default_location)`.
+/// To choose where to save a file: one that may be there already, which the system has asked
+/// about, or a new one, whose name may be without the filter's ending. As `show_file_dialog`.
+#[main_thread]
+pub fn show_save_file_dialog(
+    window: (&Window)?,
+    filters: &[]FileFilter,
+    location: String?
+) !-> FileDialog {
+    let o = FileDialogOptions{ window: window, filters: filters, location: location }
+    return show_file_dialog(.SAVE_FILE, &o)
+}
+
+/// Displays a dialog that lets the user select a folder on their filesystem.
+///
+/// The library's `SDL_ShowOpenFolderDialog`: `void SDL_ShowOpenFolderDialog(void (*)(void *, const const char **, int) callback, void *userdata, SDL_Window *window, const char *default_location, bool allow_many)`.
+/// To choose a folder, or some if `many`. As `show_file_dialog`.
+#[main_thread]
+pub fn show_open_folder_dialog(window: (&Window)?, location: String?, many: bool) !-> FileDialog {
+    let o = FileDialogOptions{ window: window, filters: &[], location: location, many: many }
+    return show_file_dialog(.OPEN_FOLDER, &o)
+}
+
+/// Create and launch a file dialog with the specified properties.
+///
+/// The library's `SDL_ShowFileDialogWithProperties`: `void SDL_ShowFileDialogWithProperties(SDL_FileDialogType type, void (*)(void *, const const char **, int) callback, void *userdata, unsigned int props)`.
+/// It returns while the dialog is on the screen, but on macOS, where one without a window is
+/// answered first. The answer needs the program to read its events (`poll_event`), and comes
+/// with a `FileDialogEvent`. The dialog keeps its window open until then. An error where the
+/// system has none, as in a browser, or for a filter of other characters than letters, digits,
+/// `-`, `_` and `.`.
+#[main_thread]
+pub fn show_file_dialog(kind: FileDialogType, options: &FileDialogOptions) !-> FileDialog {
+    sweep_dialogs()
+    if DIALOG_EVENT.load() == 0 {
+        let t = native::SDL_RegisterEvents(1)
+        if t == 0 {
+            return error("SDL_RegisterEvents: {}", get_error())
+        }
+        DIALOG_EVENT.store(t)
+    }
+    let props = Properties::create() or return
+    if let &t = options.location {
+        props.set_string("SDL.filedialog.location", t.as_cstr()) or return
+    }
+    if let &t = options.title {
+        props.set_string("SDL.filedialog.title", t.as_cstr()) or return
+    }
+    if let &t = options.accept {
+        props.set_string("SDL.filedialog.accept", t.as_cstr()) or return
+    }
+    if let &t = options.cancel {
+        props.set_string("SDL.filedialog.cancel", t.as_cstr()) or return
+    }
+    props.set_bool("SDL.filedialog.many", options.many) or return
+
+    let mut window: Rc<WindowHandle> = null
+    if let &w = options.window {
+        window = w.m_handle.clone()
+        // SDL has the window's pointer until it answers, and `Pending` keeps the window as long.
+        let set = unsafe {
+            native::SDL_SetPointerProperty(props.id(), "SDL.filedialog.window", w.live() as ^mut void)
+        }
+        if !set {
+            return error("SDL_ShowFileDialogWithProperties: {}", get_error())
+        }
+    }
+    let mut texts = List<FileFilter>()
+    for &f in options.filters {
+        texts.push(f.clone())
+    }
+    DIALOGS.last_id += 1
+    let id = DIALOGS.last_id
+    let mut box = Box<Pending>(Pending{
+        id: id,
+        event_type: DIALOG_EVENT.load(),
+        answer: Mutex<Answer>(Answer{ awake: true, shown: false, answered: false, failed: none, files: List<String>(), filter: -1 }),
+        finished: Atomic<bool>(false),
+        held: true,
+        window: window,
+        texts: texts,
+        filters: List<native::SDL_DialogFileFilter>(),
+    })
+    if let &mut p = box {
+        for &f in p.texts {
+            // `texts` does not change from here on.
+            unsafe {
+                p.filters.push(native::SDL_DialogFileFilter{ name: f.name.as_cstr(), pattern: f.pattern.as_cstr() })
+            }
+        }
+    }
+    // Adding a box to the list moves no other box.
+    unsafe {
+        DIALOGS.all.push(box)
+    }
+    let last = DIALOGS.all.last() or unreachable
+    // The box is SDL's to read until `finished`, and nothing takes it away before.
+    let p = last.ptr()
+    unsafe {
+        if p[0].filters.len() > 0 {
+            native::SDL_SetPointerProperty(props.id(), "SDL.filedialog.filters", p[0].filters[..].ptr as ^mut void)
+            native::SDL_SetNumberProperty(props.id(), "SDL.filedialog.nfilters", p[0].filters.len() as i64)
+        }
+        native::SDL_ShowFileDialogWithProperties(file_dialog_type_to_c(kind), answered, p as ^mut void, props.id())
+    }
+    let dialog = FileDialog{ m: p, m_id: id }
+    let mut failed: String? = none
+    let mut early = false
+    {
+        let mut held = dialog.answer_of().lock()
+        let a = held.get_mut()
+        a.shown = true
+        early = a.answered
+        failed = a.failed.clone()
+    }
+    if early {
+        if let &message = failed {
+            return error("SDL_ShowFileDialogWithProperties: {}", message)
+        }
+        tell(DIALOG_EVENT.load(), id)
+    }
+    return dialog
+}
+
+/// A dialog that was shown, and its answer once it has one. Dropped before then, the dialog
+/// stays on the screen, and what the user chooses is not heard of.
+pub struct FileDialog {
+    /// In `DIALOGS` until this is dropped.
+    pub(module) m:    ^mut Pending
+    pub(module) m_id: u32
+
+    /// What its `FileDialogEvent` names it by.
+    pub fn id(&self) -> u32 {
+        return m_id
+    }
+
+    pub(module) fn answer_of(&self) -> &Mutex<Answer> in self {
+        // The box in `DIALOGS`, which `held` keeps there.
+        return unsafe {
+            &m[0].answer
+        }
+    }
+
+    /// Whether the user has yet to answer. After `quit` it may stay so.
+    pub fn is_open(&self) -> bool {
+        return !self.answer_of().lock().get().answered
+    }
+
+    /// What the user chose, copied: `none` while the dialog is open, no `files` if the user
+    /// closed it, and an error with SDL's message if it could not be shown.
+    pub fn answer(&self) !-> FileAnswer? {
+        let mut held = self.answer_of().lock()
+        let a = held.get()
+        if !a.answered {
+            return none
+        }
+        if let &message = a.failed {
+            return error("SDL_ShowFileDialogWithProperties: {}", message)
+        }
+        let mut filter: usize? = none
+        if a.filter >= 0 {
+            filter = a.filter as usize
+        }
+        return FileAnswer{ files: a.files.clone(), filter: filter }
+    }
+}
+
+impl Drop for FileDialog {
+    #[main_thread]
+    fn drop(&mut self) {
+        // As in `answer_of`.
+        unsafe {
+            m[0].answer.lock().get_mut().awake = false
+            m[0].held = false
+        }
+        sweep_dialogs()
+    }
+}
