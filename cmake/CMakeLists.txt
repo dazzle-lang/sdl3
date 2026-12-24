@@ -70,5 +70,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endif()
 endif()
 
+# SDL stops where the headers of any of X11's extensions are missing. Two SDL has another way
+# to do without: Xss keeps the screen saver off, which it asks of the desktop first, and Xtst
+# moves the mouse, which `XWarpPointer` does too. Without their packages SDL is built without them; a missing one of the rest
+# is still SDL's error, which names it.
+if(UNIX AND NOT APPLE)
+  foreach(extension "XSCRNSAVER;scrnsaver.h;Xss" "XTEST;XTest.h;Xtst")
+    list(GET extension 0 name)
+    list(GET extension 1 header)
+    list(GET extension 2 library)
+    find_path(${name}_HEADER NAMES "X11/extensions/${header}")
+    find_library(${name}_LIBRARY NAMES ${library})
+    if(NOT ${name}_HEADER OR NOT ${name}_LIBRARY)
+      message(STATUS "SDL without X11's ${name}: its development package is not installed")
+      set(SDL_X11_${name} OFF CACHE BOOL "not installed" FORCE)
+    endif()
+  endforeach()
+endif()
+
 set(SDL_INSTALL ON CACHE BOOL "`dz` reads what SDL installs" FORCE)
 add_subdirectory("${sdl}" SDL)

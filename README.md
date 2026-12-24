@@ -66,9 +66,9 @@ pins, and builds SDL with its own CMake from the recipe in [`dazzle.toml`](dazzl
 a static library, for Windows, Linux and macOS. `SDL_MAIN_HANDLED` is defined, so a
 program's `main` is its own: `sdl::init` tells SDL so.
 
-**On Linux** SDL builds the window drivers whose headers it finds, X11's (`libx11-dev`,
-`libxext-dev`, and Xrandr, Xcursor, Xi and Xinerama's) or Wayland's, and will not be built
-with neither. For sound nothing needs installing: SDL's driver for ALSA is compiled against
+**On Linux** SDL builds the window drivers whose headers it finds, and will not be built
+with none. X11's are in `libx11-dev`, `libxext-dev`, `libxrandr-dev`, `libxcursor-dev`,
+`libxi-dev` and `libxfixes-dev`; Wayland's are in SDL's own list. For sound nothing needs installing: SDL's driver for ALSA is compiled against
 alsa-lib's own headers, which the recipe fetches at a pinned commit where the system has none
 ([`cmake/CMakeLists.txt`](cmake/CMakeLists.txt)), and the program loads the system's
 `libasound.so.2` as its sound starts. On a desktop with PipeWire or PulseAudio, ALSA's
