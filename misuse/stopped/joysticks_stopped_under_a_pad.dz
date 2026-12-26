@@ -1,0 +1,26 @@
+// ends well
+// `.GAMEPAD` started the joysticks for itself, so the program that stops them stops nothing:
+// SDL would free the one under the pad, and read it in `quit`.
+#[main_thread]
+fn run() !-> void {
+    sdl::set_hint(sdl::HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1")
+    sdl::init(.{ .GAMEPAD }) or return
+    let id = sdl::attach_virtual_joystick(&sdl::VirtualJoystick{}) or return
+    let pad = sdl::Gamepad::open(id) or return
+    sdl::quit_sub_system(.{ .JOYSTICK })
+    assert(sdl::was_init(.{ .JOYSTICK }).has(.JOYSTICK) && !pad.button(.SOUTH))
+
+    // Started by the program too, it stops when the last of the two does.
+    sdl::init_sub_system(.{ .JOYSTICK }) or return
+    sdl::quit_sub_system(.{ .GAMEPAD })
+    assert(sdl::was_init(.{ .JOYSTICK }).has(.JOYSTICK))
+    sdl::quit_sub_system(.{ .JOYSTICK })
+    assert(!sdl::was_init(.{ .JOYSTICK }).has(.JOYSTICK))
+    sdl::quit()
+}
+
+fn main() {
+    run() or { e ->
+        panic!("error: {}", e.message)
+    }
+}
