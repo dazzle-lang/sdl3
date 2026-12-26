@@ -1354,7 +1354,9 @@ pub fn gl_get_proc_address(name: &cstr) -> ^void in name {
 /// The functions are the current context's: on Windows another's may be others, so a program
 /// with several runs it for each.
 #[main_thread]
-pub fn gl_load(loader: #[main_thread] fn((#[main_thread] fn(^cstr) -> (fn())?)?) -> i32) !-> i32 {
+pub fn gl_load(
+    loader: #[main_thread] fn((#[main_thread] unsafe fn(^cstr) -> (unsafe fn())?)?) -> i32
+) !-> i32 {
     if native::SDL_GL_GetCurrentContext() == null {
         return error("gl_load: no OpenGL context is current")
     }

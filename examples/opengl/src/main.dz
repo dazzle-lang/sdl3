@@ -1,6 +1,10 @@
 // A turning triangle drawn with OpenGL 3.3: a window and a context from SDL, OpenGL's
-// functions from glad, which `sdl::gl_load` gives SDL's loader. Its corners are in the shader,
-// so nothing is `unsafe`. Escape, or closing the window, quits; `--frames 60` quits by itself.
+// functions from glad, which `sdl::gl_load` gives SDL's loader. Escape, or closing the window,
+// quits; `--frames 60` quits by itself.
+//
+// OpenGL's functions are pointers that the driver gave, so calling one is `unsafe`: that each is
+// what glad's header says of it is OpenGL's word, once `gl_load` has found them all. Its corners
+// are in the shader, so no pointer to the program's memory outlives a call.
 
 const VERTEX: &cstr = `
     #version 330 core
@@ -24,30 +28,36 @@ const FRAGMENT: &cstr = `
 
 #[main_thread]
 fn compile(kind: u32, source: &cstr) !-> u32 {
-    let shader = gl::glCreateShader(kind)
     let parts: [1]&cstr = [source]
-    gl::glShaderSource(shader, 1, parts.ptr, null)
-    gl::glCompileShader(shader)
-    let mut ok: i32 = 0
-    gl::glGetShaderiv(shader, gl::GL_COMPILE_STATUS, &mut ok)
-    if ok == 0 {
-        return error("a shader did not compile")
+    unsafe {
+        let shader = gl::glCreateShader(kind)
+        gl::glShaderSource(shader, 1, parts.ptr, null)
+        gl::glCompileShader(shader)
+        let mut ok: i32 = 0
+        gl::glGetShaderiv(shader, gl::GL_COMPILE_STATUS, &mut ok)
+        if ok == 0 {
+            return error("a shader did not compile")
+        }
+        return shader
     }
-    return shader
 }
 
 #[main_thread]
 fn program() !-> u32 {
-    let p = gl::glCreateProgram()
-    gl::glAttachShader(p, compile(gl::GL_VERTEX_SHADER, VERTEX) or return)
-    gl::glAttachShader(p, compile(gl::GL_FRAGMENT_SHADER, FRAGMENT) or return)
-    gl::glLinkProgram(p)
-    let mut ok: i32 = 0
-    gl::glGetProgramiv(p, gl::GL_LINK_STATUS, &mut ok)
-    if ok == 0 {
-        return error("the shaders did not link")
+    let vertex = compile(gl::GL_VERTEX_SHADER, VERTEX) or return
+    let fragment = compile(gl::GL_FRAGMENT_SHADER, FRAGMENT) or return
+    unsafe {
+        let p = gl::glCreateProgram()
+        gl::glAttachShader(p, vertex)
+        gl::glAttachShader(p, fragment)
+        gl::glLinkProgram(p)
+        let mut ok: i32 = 0
+        gl::glGetProgramiv(p, gl::GL_LINK_STATUS, &mut ok)
+        if ok == 0 {
+            return error("the shaders did not link")
+        }
+        return p
     }
-    return p
 }
 
 #[main_thread]
@@ -68,12 +78,14 @@ fn run() !-> void {
     }
 
     let shaders = program() or return
-    let turn = gl::glGetUniformLocation(shaders, "u_turn")
     // Core OpenGL draws nothing without a vertex array, though this one has no buffers.
     let mut vertices: u32 = 0
-    gl::glGenVertexArrays(1, &mut vertices)
-    gl::glBindVertexArray(vertices)
-    gl::glUseProgram(shaders)
+    let turn = unsafe {
+        gl::glGenVertexArrays(1, &mut vertices)
+        gl::glBindVertexArray(vertices)
+        gl::glUseProgram(shaders)
+        gl::glGetUniformLocation(shaders, "u_turn")
+    }
 
     let mut left = frames_asked()
     let mut running = true
@@ -93,11 +105,14 @@ fn run() !-> void {
             }
         }
         let (w, h) = window.size_in_pixels()
-        gl::glViewport(0, 0, w, h)
-        gl::glClearColor(0.1, 0.1, 0.14, 1)
-        gl::glClear(gl::GL_COLOR_BUFFER_BIT)
-        gl::glUniform1f(turn, (sdl::get_ticks() % 6283) as f32 / 1000)
-        gl::glDrawArrays(gl::GL_TRIANGLES, 0, 3)
+        let angle = (sdl::get_ticks() % 6283) as f32 / 1000
+        unsafe {
+            gl::glViewport(0, 0, w, h)
+            gl::glClearColor(0.1, 0.1, 0.14, 1)
+            gl::glClear(gl::GL_COLOR_BUFFER_BIT)
+            gl::glUniform1f(turn, angle)
+            gl::glDrawArrays(gl::GL_TRIANGLES, 0, 3)
+        }
         window.gl_swap() or return
         if left > 0 {
             left -= 1

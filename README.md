@@ -177,8 +177,8 @@ reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is lef
 - **A pointer and a count are a slice**, measured before SDL sees it: a cursor's bits, a
   channel map, the samples of each channel, a texture's rows.
 - **OpenGL's functions** come from a loader: `sdl::gl_load(gl::gladLoadGL)`. The binding vouches
-  that SDL finds them, not for what is done with them: OpenGL's own C is as safe as its
-  binding.
+  that SDL finds them, not for what is done with them: called through a C header such as
+  glad's, they are pointers the driver gave, and each call is `unsafe`.
 
 **What is not bound** says so beside what is, in a `// Not bound:` comment naming each C
 function and why, and [`src/not_bound.dz`](src/not_bound.dz) lists the headers left out whole.
