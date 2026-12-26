@@ -12,11 +12,11 @@ fail.
 
 ```toml
 [dependencies]
-sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.2.0" }
+sdl = { git = "https://github.com/dazzle-lang/sdl3", rev = "…" }        # a commit, all 40 digits
 std = { open = true }
 ```
 
-It needs Dazzle 0.5 or later.
+It has no release yet, so a program names a commit of `master`. It needs Dazzle 0.6 or later.
 
 ```dz
 #[main_thread]
@@ -182,7 +182,7 @@ reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is lef
 
 **What is not bound** says so beside what is, in a `// Not bound:` comment naming each C
 function and why, and [`src/not_bound.dz`](src/not_bound.dz) lists the headers left out whole.
-The GPU API is for 0.3.0. Cameras, sensors and pens are written from SDL's source, and tested
+The GPU API is not bound yet. Cameras, sensors and pens are written from SDL's source, and tested
 as far as a machine without one goes: no real one has been tried yet.
 
 ## Working on it
