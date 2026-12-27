@@ -1,4 +1,4 @@
-// error[DZ0418]
+// error[DZ0421]
 // The state is this thread's only while `with` runs.
 struct State {
     pub(module) n: i32
