@@ -12,11 +12,11 @@ fail.
 
 ```toml
 [dependencies]
-sdl = { git = "https://github.com/dazzle-lang/sdl3", rev = "…" }        # a commit, all 40 digits
+sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.2.0" }
 std = { open = true }
 ```
 
-It has no release yet, so a program names a commit of `master`. It needs Dazzle 0.6 or later.
+It needs Dazzle 0.6 or later.
 
 ```dz
 #[main_thread]
