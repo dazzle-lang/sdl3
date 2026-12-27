@@ -53,7 +53,7 @@ pub struct IoStream {
     /// What dropping it does, for a file whose last bytes the program must know are written:
     /// SDL's error if they are not. After it the stream may only be dropped.
     #[main_thread]
-    pub fn close(&mut self) !-> void {
+    pub fn close(&mut self) !-> void kills self {
         self.live()
         let ok = native::SDL_CloseIO(m)
         m = null

@@ -1371,7 +1371,11 @@ fn renderer(
     let mut canvas: ^Surface = null
     if let &h = handle {
         if let &s = h.surface {
-            canvas = &s
+            // Where the handle keeps it, which the renderer has as long as it has this.
+            let at: ^Surface = &s
+            canvas = unsafe {
+                at as ^Surface
+            }
         }
     }
     return Renderer{ m: p, m_handle: handle, m_made: made, m_canvas: canvas }
