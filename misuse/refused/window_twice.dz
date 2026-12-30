@@ -8,7 +8,7 @@ fn run() !-> void {
     println!("{} {}", a.id(), b.id())
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

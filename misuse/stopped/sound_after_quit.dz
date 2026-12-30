@@ -9,7 +9,7 @@ fn run() !-> void {
     s.resume() or return
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

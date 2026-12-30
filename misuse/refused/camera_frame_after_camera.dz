@@ -10,7 +10,7 @@ fn run() !-> void {
     println!("{}", f.surface().w())
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

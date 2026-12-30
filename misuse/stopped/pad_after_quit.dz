@@ -10,7 +10,7 @@ fn run() !-> void {
     println!("{}", pad.button(.SOUTH))
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

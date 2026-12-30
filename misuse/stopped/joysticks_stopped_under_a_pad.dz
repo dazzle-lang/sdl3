@@ -19,7 +19,7 @@ fn run() !-> void {
     sdl::quit()
 }
 
-fn main() {
+on start() {
     run() or { e ->
         panic!("error: {}", e.message)
     }

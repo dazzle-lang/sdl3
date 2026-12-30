@@ -9,7 +9,7 @@ fn run() !-> void {
     println!("{}", data.len)
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

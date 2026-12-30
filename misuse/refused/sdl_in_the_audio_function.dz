@@ -10,7 +10,7 @@ fn run() !-> void {
     let _ = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, 48000, 0, fill) or return
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

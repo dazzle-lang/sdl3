@@ -13,7 +13,7 @@ fn run() !-> void {
     other.texture(&t, none, none)
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

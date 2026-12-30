@@ -1,0 +1,125 @@
+// SDL's main callbacks, as the events of a program (spec §3.1): SDL has the loop, on every system its
+// own way, and calls the program: `SDL_AppInit` is `on sdl::app_init`, `SDL_AppEvent` is
+// `on sdl::app_event` and `SDL_AppIterate` is `on sdl::app_iterate`. `SDL_AppQuit` has no event: it
+// drops what `app_init` made. A program with an `on start` and an `on tick` of its own has the loop
+// instead, and calls `poll_event`.
+
+pub events<T> {
+    /// The program begins: start SDL, open the window, and give back all that the program keeps, which
+    /// the other two are lent. An error ends it.
+    ///
+    /// The library's `SDL_AppInit`.
+    app_init() !-> T
+    /// Something happened: a key, the mouse, a pad, a window resized, a file dropped. Each comes in the
+    /// order it happened, before the next `app_iterate`; one that says the system is about to put the
+    /// program away or bring it back comes at once. Left out, the program stops where it is asked to
+    /// close, and one that has it says so itself, for a `QuitEvent`.
+    ///
+    /// The library's `SDL_AppEvent`.
+    app_event(state: &mut T, ev: &Event) -> Flow {
+        switch ev {
+            case QuitEvent {
+                return .Stop
+            }
+            default {
+                return .Continue
+            }
+        }
+    }
+    /// Update and draw. SDL calls it once for each frame a browser or a phone shows, and elsewhere
+    /// again and again: `Renderer::set_vsync(1)` or `gl_set_swap_interval(1)` has it wait for the
+    /// screen there, and the hint `SDL_MAIN_CALLBACK_RATE` says how often.
+    ///
+    /// The library's `SDL_AppIterate`.
+    app_iterate(state: &mut T) -> Flow
+}
+
+on start<T>() !-> T {
+    return app_init<T>()
+}
+
+on run<T>() -> i32 {
+    unsafe {
+        return native::SDL_EnterAppMainCallbacks(0, null, c_init, c_iterate<T>, c_event<T>, c_quit)
+    }
+}
+
+/// Whether the program is in one of its events. SDL may call from within it: Windows does as a window
+/// is dragged, where the program asked for its events itself.
+static BUSY: bool = false
+
+/// What happened meanwhile, for when it is done.
+static LATER: List<Event> = List<Event>()
+
+fn c_init(state: ^mut ^mut void, _argc: i32, _argv: ^mut ^mut i8) -> native::SDL_AppResult {
+    unsafe {
+        if Program::start() != 0 {
+            return .SDL_APP_FAILURE
+        }
+        state^ = Program::state()
+        return .SDL_APP_CONTINUE
+    }
+}
+
+#[main_thread]
+fn c_event<T: events>(state: ^mut void, e: ^mut native::SDL_Event) -> native::SDL_AppResult {
+    // On another thread, for one that thread sent of the few SDL does not queue: nobody's.
+    if !native::SDL_IsMainThread() {
+        return .SDL_APP_CONTINUE
+    }
+    unsafe {
+        let c = &e^
+        let ev = event_from_c(c, &list_of(c))
+        if BUSY {
+            LATER.push(ev)
+            return .SDL_APP_CONTINUE
+        }
+        let game = &mut (state as ^mut T)^
+        BUSY = true
+        let flow = app_event(game, &ev)
+        return after(game, flow)
+    }
+}
+
+#[main_thread]
+fn c_iterate<T: events>(state: ^mut void) -> native::SDL_AppResult {
+    if BUSY {
+        return .SDL_APP_CONTINUE
+    }
+    unsafe {
+        if !Program::goes_on() {
+            return .SDL_APP_SUCCESS
+        }
+        let game = &mut (state as ^mut T)^
+        BUSY = true
+        let flow = app_iterate(game)
+        return after(game, flow)
+    }
+}
+
+/// An event is done: those that came meanwhile, in their order.
+#[main_thread]
+fn after<T: events>(
+    state: &mut T,
+    ended: Flow
+) -> native::SDL_AppResult kills state, LATER@items, LATER[*] {
+    let mut flow = ended
+    while flow == .Continue && LATER.len() > 0 {
+        let ev = LATER.remove_at(0)
+        flow = app_event(state, &ev)
+    }
+    BUSY = false
+    if flow == .Stop {
+        return .SDL_APP_SUCCESS
+    }
+    return .SDL_APP_CONTINUE
+}
+
+/// SDL shuts down next, by itself: what is still SDL's in a static has to know.
+#[main_thread]
+fn c_quit(_state: ^mut void, _result: native::SDL_AppResult) {
+    unsafe {
+        Program::end()
+    }
+    quit()
+}

@@ -11,7 +11,7 @@ fn run() !-> void {
     let _ = t.lock(sdl::Rect{ x: 4, y: 0, w: 8, h: 8 }) or return
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

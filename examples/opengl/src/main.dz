@@ -60,8 +60,17 @@ fn program() !-> u32 {
     }
 }
 
-#[main_thread]
-fn run() !-> void {
+/// All that the program keeps.
+struct Triangle {
+    pub window:  sdl::Window
+    pub context: sdl::GlContext
+    /// Where the shader's `u_turn` is.
+    pub turn: i32
+    /// How many frames are left, -1 for no end.
+    pub left: i32
+}
+
+on sdl::app_init() !-> Triangle {
     sdl::init(.{ .VIDEO }) or return
     // Core 3.3, as macOS insists; asked for before the window is made.
     sdl::gl_set_attribute(.CONTEXT_MAJOR_VERSION, 3) or return
@@ -86,38 +95,45 @@ fn run() !-> void {
         gl::glUseProgram(shaders)
         gl::glGetUniformLocation(shaders, "u_turn")
     }
+    return Triangle{ window: window, context: context, turn: turn, left: frames_asked() }
+}
 
-    let mut left = frames_asked()
-    let mut running = true
-    while running && left != 0 {
-        loop {
-            let e = sdl::poll_event() or break
-            switch e {
-                case QuitEvent {
-                    running = false
-                }
-                case KeyboardEvent(k) {
-                    if k.down && k.key == sdl::Keycode::ESCAPE {
-                        running = false
-                    }
-                }
-                default {}
+on sdl::app_event(_triangle: &mut Triangle, ev: &sdl::Event) -> Flow {
+    switch ev {
+        case QuitEvent {
+            return .Stop
+        }
+        case KeyboardEvent(k) {
+            if k.down && k.key == sdl::Keycode::ESCAPE {
+                return .Stop
             }
         }
-        let (w, h) = window.size_in_pixels()
-        let angle = (sdl::get_ticks() % 6283) as f32 / 1000
-        unsafe {
-            gl::glViewport(0, 0, w, h)
-            gl::glClearColor(0.1, 0.1, 0.14, 1)
-            gl::glClear(gl::GL_COLOR_BUFFER_BIT)
-            gl::glUniform1f(turn, angle)
-            gl::glDrawArrays(gl::GL_TRIANGLES, 0, 3)
-        }
-        window.gl_swap() or return
-        if left > 0 {
-            left -= 1
-        }
+        default {}
     }
+    return .Continue
+}
+
+on sdl::app_iterate(triangle: &mut Triangle) -> Flow {
+    if triangle.left == 0 {
+        return .Stop
+    }
+    let (w, h) = triangle.window.size_in_pixels()
+    let angle = (sdl::get_ticks() % 6283) as f32 / 1000
+    unsafe {
+        gl::glViewport(0, 0, w, h)
+        gl::glClearColor(0.1, 0.1, 0.14, 1)
+        gl::glClear(gl::GL_COLOR_BUFFER_BIT)
+        gl::glUniform1f(triangle.turn, angle)
+        gl::glDrawArrays(gl::GL_TRIANGLES, 0, 3)
+    }
+    triangle.window.gl_swap() or { e ->
+        eprintln!("{}", e.message)
+        return .Stop
+    }
+    if triangle.left > 0 {
+        triangle.left -= 1
+    }
+    return .Continue
 }
 
 /// How many frames `--frames` says to draw, -1 for no end.
@@ -129,12 +145,4 @@ fn frames_asked() -> i32 {
         }
     }
     return -1
-}
-
-fn main() {
-    // What `run` made is gone when SDL quits, and an error here has its text.
-    run() or { e ->
-        panic!("{}", e.message)
-    }
-    sdl::quit()
 }

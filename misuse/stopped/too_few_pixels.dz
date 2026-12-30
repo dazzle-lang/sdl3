@@ -12,7 +12,7 @@ fn run() !-> void {
     t.update(none, &row, 32) or return
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

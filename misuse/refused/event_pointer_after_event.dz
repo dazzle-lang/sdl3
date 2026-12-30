@@ -1,5 +1,5 @@
 // error[DZ0413]
-fn main() {
+on start() {
     let mut last: ^void = null
     loop {
         let e = sdl::poll_raw_event() or break

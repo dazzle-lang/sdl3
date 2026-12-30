@@ -6,7 +6,7 @@ fn run() !-> void {
     s.write_u8(1) or return
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

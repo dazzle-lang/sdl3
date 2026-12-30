@@ -15,7 +15,7 @@ fn run() !-> void {
     state.n = 1
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

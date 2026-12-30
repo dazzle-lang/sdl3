@@ -11,7 +11,7 @@ fn run() !-> void {
     sdl::quit()
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

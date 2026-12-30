@@ -9,7 +9,7 @@ fn run() !-> void {
     println!("{}", p == null)
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

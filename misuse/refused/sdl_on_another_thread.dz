@@ -4,7 +4,7 @@ fn poll() {
     let _ = sdl::poll_event()
 }
 
-fn main() {
+on start() {
     let mut t = spawn(poll)
     t.join()
 }

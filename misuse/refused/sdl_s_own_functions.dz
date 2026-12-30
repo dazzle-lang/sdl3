@@ -1,5 +1,5 @@
 // error[DZ0301]
 // SDL's C is the module's own: a program has no way to it by this name.
-fn main() {
+on start() {
     sdl::native::SDL_Quit()
 }

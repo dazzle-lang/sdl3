@@ -1,0 +1,9 @@
+[module]
+name    = "events"
+sources = ["src/**/*.dz"]
+
+# The smallest game over SDL: its window, a square the arrows move, and what the binding calls.
+# `dz dev examples/events` runs it, and puts new code in it as it runs.
+[dependencies]
+std = { open = true }
+sdl = { path = "../.." }

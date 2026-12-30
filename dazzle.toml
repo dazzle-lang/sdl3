@@ -52,6 +52,8 @@ import  = ["SDL3/SDL.h", "SDL3/SDL_main.h"]
 # `unsafe` that says who keeps it alive.
 keeps       = ["SDL_SetCursor", "SDL_IOFromConstMem", "SDL_SetAudioStreamGetCallback",
                "SDL_CreateSoftwareRenderer", "SDL_SetPointerProperty", "SDL_ShowFileDialogWithProperties"]
+# What calls the functions it is given on the thread it is called on, and on no other.
+same_thread = ["SDL_EnterAppMainCallbacks"]
 # What SDL allocates for the caller: text, lists, a WAV's samples.
 frees       = ["SDL_free"]
 # What touches nothing of SDL's that another thread could: the clock, sleep, plain memory, the

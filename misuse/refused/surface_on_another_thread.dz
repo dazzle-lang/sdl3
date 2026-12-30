@@ -9,7 +9,7 @@ fn run() !-> void {
     t.join()
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

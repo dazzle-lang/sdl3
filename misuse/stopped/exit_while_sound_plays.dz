@@ -19,7 +19,7 @@ fn run() !-> void {
     Process::exit(0)
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

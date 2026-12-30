@@ -21,73 +21,90 @@ fn fill(t: &mut Tone, out: &mut []f32) {
     }
 }
 
-#[main_thread]
-fn run() !-> void {
+/// All that the program keeps.
+struct Hello {
+    pub window: sdl::Window
+    pub view:   sdl::Renderer
+    /// Whether `present` waits for the screen.
+    pub waits: bool
+    pub ball:  sdl::Texture
+    pub tone:  sdl::AudioSource<Tone>
+    /// Every pad plugged in, open for as long as it is.
+    pub pads: List<sdl::Gamepad> = List<sdl::Gamepad>()
+    /// How many frames are left, -1 for no end.
+    pub left: i32
+}
+
+on sdl::app_init() !-> Hello {
     sdl::set_app_metadata("Dazzle + SDL 3", "0.2.0", "org.dazzle-lang.sdl3.hello") or return
     sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
     let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
     let view = sdl::Renderer::create(&window) or return
-    // Whether `present` waits for the screen.
     let mut waits = true
     view.set_vsync(1) or {
         waits = false
     }
     let ball = make_ball(&view) or return
-    let mut tone = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, RATE, Tone{ phase: 0, loud: 0, wanted: 0 }, fill) or return
+    let tone = sdl::open_audio_source(sdl::DEFAULT_PLAYBACK, 1, RATE, Tone{ phase: 0, loud: 0, wanted: 0 }, fill) or return
     tone.stream().resume() or return
     println!("video {}, renderer {}, audio {}", sdl::get_current_video_driver() or String(), view.name(), sdl::get_current_audio_driver() or String())
+    return Hello{ window: window, view: view, waits: waits, ball: ball, tone: tone, left: frames_asked() }
+}
 
-    // Every pad plugged in, open for as long as it is.
-    let mut pads = List<sdl::Gamepad>()
-    let mut left = frames_asked()
-    let mut running = true
-    while running && left != 0 {
-        loop {
-            let e = sdl::poll_event() or break
-            switch e {
-                case QuitEvent {
-                    running = false
-                }
-                case KeyboardEvent(k) {
-                    if k.down && k.key == sdl::Keycode::ESCAPE {
-                        running = false
-                    }
-                }
-                case GamepadDeviceEvent(g) {
-                    if g.kind == .ADDED {
-                        let pad = sdl::Gamepad::open(g.which) or continue
-                        println!("pad: {}", pad.name() or String("no name"))
-                        pads.push(pad)
-                    }
-                }
-                case DropEvent(&d) {
-                    if let file = d.data.clone() {
-                        println!("dropped: {}", file)
-                    }
-                }
-                default {}
+on sdl::app_event(hello: &mut Hello, ev: &sdl::Event) -> Flow {
+    switch ev {
+        case QuitEvent {
+            return .Stop
+        }
+        case KeyboardEvent(k) {
+            if k.down && k.key == sdl::Keycode::ESCAPE {
+                return .Stop
             }
         }
-        let mouse = sdl::get_mouse_state()
-        let mut playing = sdl::is_key_down(.SPACE) || mouse.buttons.has(.LEFT)
-        for &pad in pads {
-            playing = playing || pad.button(.SOUTH)
+        case GamepadDeviceEvent(g) {
+            if g.kind == .ADDED {
+                let pad = sdl::Gamepad::open(g.which) or return .Continue
+                println!("pad: {}", pad.name() or String("no name"))
+                hello.pads.push(pad)
+            }
         }
-        let wanted: f32 = if playing {
-            0.1
-        } else {
-            0
+        case DropEvent(&d) {
+            if let file = d.data.clone() {
+                println!("dropped: {}", file)
+            }
         }
-        tone.with(fn(t) { t.wanted = wanted })
-        draw(&view, &ball, Vec2{ x: mouse.x, y: mouse.y }, playing)
-        view.present() or return
-        if !waits {
-            sdl::delay_ns(16000000)
-        }
-        if left > 0 {
-            left -= 1
-        }
+        default {}
     }
+    return .Continue
+}
+
+on sdl::app_iterate(hello: &mut Hello) -> Flow {
+    if hello.left == 0 {
+        return .Stop
+    }
+    let mouse = sdl::get_mouse_state()
+    let mut playing = sdl::is_key_down(.SPACE) || mouse.buttons.has(.LEFT)
+    for &pad in hello.pads {
+        playing = playing || pad.button(.SOUTH)
+    }
+    let wanted: f32 = if playing {
+        0.1
+    } else {
+        0
+    }
+    hello.tone.with(fn(t) { t.wanted = wanted })
+    draw(&hello.view, &hello.ball, Vec2{ x: mouse.x, y: mouse.y }, playing)
+    hello.view.present() or { e ->
+        eprintln!("{}", e.message)
+        return .Stop
+    }
+    if !hello.waits {
+        sdl::delay_ns(16000000)
+    }
+    if hello.left > 0 {
+        hello.left -= 1
+    }
+    return .Continue
 }
 
 /// A ball lit from its upper left, written pixel by pixel into the memory SDL lends for it.
@@ -143,7 +160,7 @@ fn draw(view: &sdl::Renderer, ball: &sdl::Texture, at: Vec2, playing: bool) {
     view.debug_text(12.0, 12.0, "Space, the mouse or a pad: a tone. Escape: quit.")
 }
 
-/// How many turns of the loop `--frames` says to make, -1 for no end.
+/// How many frames `--frames` says to draw, -1 for no end.
 fn frames_asked() -> i32 {
     let args = Process::args()
     for i in 1..args.len() {
@@ -152,12 +169,4 @@ fn frames_asked() -> i32 {
         }
     }
     return -1
-}
-
-fn main() {
-    // What `run` made is gone when SDL quits, and an error here has its text.
-    run() or { e ->
-        panic!("{}", e.message)
-    }
-    sdl::quit()
 }

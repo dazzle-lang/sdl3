@@ -9,7 +9,7 @@ fn run() !-> void {
     frame(&r)
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

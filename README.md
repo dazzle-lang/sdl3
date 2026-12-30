@@ -16,57 +16,74 @@ sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.2.0" }
 std = { open = true }
 ```
 
-It needs Dazzle 0.6 or later.
+It needs Dazzle 0.7 or later.
 
 ```dz
-#[main_thread]
-fn run() !-> void {
-    sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
-    let window = sdl::Window::create("Dazzle + SDL 3", 1280, 720, .{ .OPENGL, .RESIZABLE }) or return
-    let context = window.gl_create_context() or return
-    context.make_current(&window) or return
-    let sound = sdl::Wav::load("kick.wav") or return
-    let out = sdl::AudioStream::open(sdl::DEFAULT_PLAYBACK, sound.spec) or return
-    out.resume() or return
+const SPEED: f32 = 4
 
-    let mut last = sdl::get_ticks_ns()
-    let mut running = true
-    while running {
-        loop {
-            let e = sdl::poll_event() or break
-            switch e {
-                case QuitEvent { running = false }
-                case KeyboardEvent(k) {
-                    if k.down && k.key == sdl::Keycode::SPACE {
-                        out.put(&sound.data[..]) or return
-                    }
-                }
-                default {}
-            }
-        }
-        let now = sdl::get_ticks_ns()
-        let seconds = (now - last) as f32 / 1000000000
-        last = now
-        update(seconds, sdl::is_key_down(.LEFT), sdl::is_key_down(.RIGHT))
-        draw(window.size_in_pixels())
-        window.gl_swap() or return
-    }
+struct Game {
+    pub window: sdl::Window
+    pub view:   sdl::Renderer
+    pub at:     Vec2 = Vec2{ x: 300, y: 160 }
 }
 
-fn main() {
-    run() or { e -> panic!("{}", e.message) }
-    sdl::quit()
+on sdl::app_init() !-> Game {
+    sdl::init(.{ .VIDEO }) or return
+    let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
+    let view = sdl::Renderer::create(&window) or return
+    view.set_vsync(1) or return
+    return Game{ window: window, view: view }
+}
+
+on sdl::app_event(game: &mut Game, ev: &sdl::Event) -> Flow {
+    switch ev {
+        case QuitEvent {
+            return .Stop
+        }
+        case KeyboardEvent(k) {
+            if k.down && k.key == sdl::Keycode::SPACE {
+                game.at = Vec2{ x: 300, y: 160 }
+            }
+        }
+        default {}
+    }
+    return .Continue
+}
+
+on sdl::app_iterate(game: &mut Game) -> Flow {
+    if sdl::is_key_down(.LEFT) {
+        game.at.x -= SPEED
+    }
+    if sdl::is_key_down(.RIGHT) {
+        game.at.x += SPEED
+    }
+    let view = &game.view
+    view.set_draw_color(sdl::Color{ r: 20, g: 20, b: 30, a: 255 })
+    view.clear()
+    view.set_draw_color(sdl::Color{ r: 240, g: 170, b: 60, a: 255 })
+    view.fill_rect(sdl::FRect{ x: game.at.x, y: game.at.y, w: 40, h: 40 })
+    view.present() or return .Stop
+    return .Continue
 }
 ```
 
+SDL calls the three: `on sdl::app_init` is its `SDL_AppInit`, and makes what the program keeps;
+`on sdl::app_event` its `SDL_AppEvent`; `on sdl::app_iterate` its `SDL_AppIterate`, once a frame. There is
+no event for `SDL_AppQuit`: what the program keeps is dropped, and SDL quits. So a phone or a browser, which
+will not wait for a program's loop, needs nothing else, and `dz dev` puts new code in between two frames.
+
+A program that wants the loop has an `on start` and an `on tick` instead, where it calls `sdl::poll_event`
+itself. It is one or the other, never both.
+
+[`examples/events`](examples/events) is the program above,
 [`examples/hello`](examples/hello) is a window drawn with SDL's renderer, gamepads and a tone
 made as it is played, and
 [`examples/opengl`](examples/opengl) a triangle in OpenGL 3.3, with glad.
 
 `dz build` fetches this module and SDL itself, at the commits your project's `dazzle.lock`
 pins, and builds SDL with its own CMake from the recipe in [`dazzle.toml`](dazzle.toml), as
-a static library, for Windows, Linux and macOS. `SDL_MAIN_HANDLED` is defined, so a
-program's `main` is its own: `sdl::init` tells SDL so.
+a static library, for Windows, Linux and macOS. `SDL_MAIN_HANDLED` is defined: `main` is
+Dazzle's, and it hands SDL the program's functions, by `SDL_EnterAppMainCallbacks`.
 
 **On Linux** SDL builds the window drivers whose headers it finds, and will not be built with
 none. X11's are in `libx11-dev`, `libxext-dev`, `libxrandr-dev`, `libxcursor-dev`, `libxi-dev`

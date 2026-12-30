@@ -4,6 +4,6 @@ fn beep_later() {
     sdl::pump_events()
 }
 
-fn main() {
+on start() {
     beep_later()
 }

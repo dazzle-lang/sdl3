@@ -9,7 +9,7 @@ fn run() !-> void {
     s.clear(sdl::FColor{ r: 1.0, g: 0.0, b: 0.0 }) or return
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

@@ -9,7 +9,7 @@ fn run() !-> void {
     panic!("an event came")
 }
 
-fn main() {
+on start() {
     run() or { e ->
         println!("error: {}", e.message)
     }

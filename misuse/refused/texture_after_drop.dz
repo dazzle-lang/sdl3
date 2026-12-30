@@ -12,7 +12,7 @@ fn run() !-> void {
     r.texture(&t, none, none)
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }

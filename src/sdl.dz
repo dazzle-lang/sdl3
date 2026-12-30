@@ -809,7 +809,9 @@ pub(module) fn take_bytes(p: ^mut void, size: usize) -> List<u8> {
     out.insert_slice_at(0, unsafe {
         (p as ^u8)[0..size]
     })
-    free_list(p)
+    free_list(unsafe {
+        p as ^mut u8
+    })
     return out
 }
 

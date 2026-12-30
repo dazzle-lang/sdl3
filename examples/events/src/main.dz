@@ -1,0 +1,46 @@
+const SPEED: f32 = 4
+
+struct Game {
+    pub window: sdl::Window
+    pub view:   sdl::Renderer
+    pub at:     Vec2 = Vec2{ x: 300, y: 160 }
+}
+
+on sdl::app_init() !-> Game {
+    sdl::init(.{ .VIDEO }) or return
+    let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
+    let view = sdl::Renderer::create(&window) or return
+    view.set_vsync(1) or return
+    return Game{ window: window, view: view }
+}
+
+on sdl::app_event(game: &mut Game, ev: &sdl::Event) -> Flow {
+    switch ev {
+        case QuitEvent {
+            return .Stop
+        }
+        case KeyboardEvent(k) {
+            if k.down && k.key == sdl::Keycode::SPACE {
+                game.at = Vec2{ x: 300, y: 160 }
+            }
+        }
+        default {}
+    }
+    return .Continue
+}
+
+on sdl::app_iterate(game: &mut Game) -> Flow {
+    if sdl::is_key_down(.LEFT) {
+        game.at.x -= SPEED
+    }
+    if sdl::is_key_down(.RIGHT) {
+        game.at.x += SPEED
+    }
+    let view = &game.view
+    view.set_draw_color(sdl::Color{ r: 20, g: 20, b: 30, a: 255 })
+    view.clear()
+    view.set_draw_color(sdl::Color{ r: 240, g: 170, b: 60, a: 255 })
+    view.fill_rect(sdl::FRect{ x: game.at.x, y: game.at.y, w: 40, h: 40 })
+    view.present() or return .Stop
+    return .Continue
+}

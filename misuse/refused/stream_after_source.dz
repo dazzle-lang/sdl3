@@ -10,7 +10,7 @@ fn run() !-> void {
     stream.resume() or return
 }
 
-fn main() {
+on start() {
     run() or {
         ignore
     }
