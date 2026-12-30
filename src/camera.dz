@@ -210,7 +210,7 @@ pub struct Camera {
     /// program see the camera. A camera has a few frames to give, so one kept long makes it
     /// drop others.
     #[main_thread]
-    pub fn acquire_frame(&self) -> CameraFrame? in self {
+    pub fn acquire_frame(&self) -> CameraFrame? in self@* {
         let mut at: u64 = 0
         let p = native::SDL_AcquireCameraFrame(self.live(), &mut at)
         if p == null {

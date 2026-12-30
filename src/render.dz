@@ -1730,7 +1730,7 @@ pub struct Texture {
     /// SDL does not check, or a texture that is locked. An error for one of `.YUY2`, `.NV12`
     /// and their kind, of whose pixels each driver gives a different part; `update` them.
     #[main_thread]
-    pub fn lock(&mut self, rect: Rect?) !-> TextureLock in self {
+    pub fn lock(&mut self, rect: Rect?) !-> TextureLock in self@* {
         let r = rect or Rect{ x: 0, y: 0, w: self.w(), h: self.h() }
         if r.x < 0 || r.y < 0 || r.w <= 0 || r.h <= 0 || r.w > self.w() - r.x || r.h > self.h() - r.y {
             panic!("sdl: a lock of {} by {} at ({}, {}) in a texture of {} by {}", r.w, r.h, r.x, r.y, self.w(), self.h())
