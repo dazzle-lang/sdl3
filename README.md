@@ -12,11 +12,12 @@ fail.
 
 ```toml
 [dependencies]
-sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.2.0" }
+sdl = { git = "https://github.com/dazzle-lang/sdl3", version = "0.3.0" }
 std = { open = true }
 ```
 
-It needs Dazzle 0.7 or later.
+It needs Dazzle 0.7, which until its release is a `dz` built from Dazzle's `master`. On
+Dazzle 0.6, use `version = "0.2.0"`.
 
 ```dz
 const SPEED: f32 = 4
@@ -201,6 +202,14 @@ reviewed since, against SDL 3.4.18's source, and is safe to call. Nothing is lef
 function and why, and [`src/not_bound.dz`](src/not_bound.dz) lists the headers left out whole.
 The GPU API is not bound yet. Cameras, sensors and pens are written from SDL's source, and tested
 as far as a machine without one goes: no real one has been tried yet.
+
+## What 0.3.0 changed
+
+- **SDL's main callbacks are events**: `on sdl::app_init`, `on sdl::app_event` and `on
+  sdl::app_iterate`, which SDL runs the program by.
+- **A lock ends with its texture, and a camera's frame with its camera**: `dz check` refuses one
+  used after another was written over what it was taken from, which it let through.
+- **The examples start at an event**, as a program does in Dazzle 0.7, which has no `fn main`.
 
 ## Working on it
 

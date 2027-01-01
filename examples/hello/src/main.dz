@@ -36,7 +36,7 @@ struct Hello {
 }
 
 on sdl::app_init() !-> Hello {
-    sdl::set_app_metadata("Dazzle + SDL 3", "0.2.0", "org.dazzle-lang.sdl3.hello") or return
+    sdl::set_app_metadata("Dazzle + SDL 3", "0.3.0", "org.dazzle-lang.sdl3.hello") or return
     sdl::init(.{ .VIDEO, .AUDIO, .GAMEPAD }) or return
     let window = sdl::Window::create("Dazzle + SDL 3", 640, 360, .{ .RESIZABLE }) or return
     let view = sdl::Renderer::create(&window) or return

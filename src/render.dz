@@ -27,7 +27,7 @@
 // draws with them itself.
 // Not bound: `SDL_CreateGPURenderer`, `SDL_GetGPURendererDevice`, `SDL_CreateGPURenderState`,
 // `SDL_SetGPURenderStateFragmentUniforms`, `SDL_SetGPURenderState`,
-// `SDL_DestroyGPURenderState`: a renderer over the GPU API, for 0.3.0, which binds that.
+// `SDL_DestroyGPURenderState`: a renderer over the GPU API, for the version that binds that.
 
 /// `Renderer::set_vsync`'s number for no waiting, SDL's `SDL_RENDERER_VSYNC_DISABLED`.
 pub const RENDERER_VSYNC_DISABLED: i32 = 0

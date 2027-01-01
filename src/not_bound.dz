@@ -1,7 +1,7 @@
 // What of SDL this binding leaves out, and why. Each file says what it leaves out of its own
 // header beside what it binds; these are whole headers, and SDL's own C library.
 //
-// Next, for 0.3.0.
+// Next.
 //
 // Not bound: `SDL_AcquireGPUCommandBuffer`, `SDL_AcquireGPUSwapchainTexture`,
 // `SDL_BeginGPUComputePass`, `SDL_BeginGPUCopyPass`, `SDL_BeginGPURenderPass`,
@@ -46,7 +46,7 @@
 // `SDL_UploadToGPUBuffer`, `SDL_UploadToGPUTexture`, `SDL_WaitAndAcquireGPUSwapchainTexture`,
 // `SDL_WaitForGPUFences`, `SDL_WaitForGPUIdle`, `SDL_WaitForGPUSwapchain`,
 // `SDL_WindowSupportsGPUPresentMode`, `SDL_WindowSupportsGPUSwapchainComposition`: the GPU
-// API, for 0.3.0.
+// API, for a later version.
 //
 // What Dazzle has of its own.
 //
